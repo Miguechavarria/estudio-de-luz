@@ -7,7 +7,7 @@ Herramienta **gratuita** para ilustradores que saben la teoría de luz y sombra 
 ## Qué hace
 
 - **Maniquíes 3D articulados**: todos los que quieras, con manos de 3 falanges por dedo. Haz clic en cualquier parte y gírala.
-- **Poses**: 12 poses dinámicas, 7 formas de mano y **pose desde una foto** (la detección corre en tu navegador; la foto no se sube a ningún lado).
+- **Poses**: 12 poses dinámicas, 7 formas de mano y **pose desde una foto o un boceto** (la detección corre en tu navegador; la imagen no se sube a ningún lado). Si la imagen tiene varias figuras, arrastra un recuadro sobre cada una y se crea un maniquí con su pose.
 - **Luces que mueves con el ratón**: sol, foco, bombilla, contraluz, ambiente, hemisférica y **fuego**.
 - **Fuego simulado como gas real**: sube por flotación, rodea los dedos y escapa por los huecos al cerrar la mano, y se aplasta bajo un pie.
 - **Para estudiar**: material *toon* de 2 o 3 tonos (ves exactamente dónde cae la línea de sombra), vista en grises, oclusión ambiental y rebote de luz.
