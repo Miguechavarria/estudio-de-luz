@@ -1,0 +1,1180 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Estudio de Luz</title>
+<meta name="description" content="Herramienta gratuita para ilustradores: maniquíes 3D articulados, luces que puedes mover, fuego simulado y pose desde foto para estudiar luz y sombra.">
+<meta name="theme-color" content="#141418">
+<meta property="og:title" content="Estudio de Luz">
+<meta property="og:description" content="Maniquíes 3D articulados y luces movibles para estudiar luz y sombra. Gratis, en el navegador.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='18' fill='%232a2620'/%3E%3Cpath d='M20 6a14 14 0 0 1 0 28z' fill='%23f2b15c'/%3E%3Ccircle cx='20' cy='20' r='14' fill='none' stroke='%23f2b15c' stroke-width='2'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --panel:rgba(20,20,26,.78); --line:rgba(255,255,255,.09); --text:#ece8e2; --muted:#9c978f;
+    --accent:#f2b15c; --accent-ink:#1d1610; --btn:rgba(255,255,255,.06); --btn-hover:rgba(255,255,255,.12);
+  }
+  html,body{margin:0;height:100%;overflow:hidden;background:#141418;font-family:Inter,system-ui,sans-serif;color:var(--text)}
+  canvas{display:block}
+  canvas.gray{filter:grayscale(1)}
+  .glass{background:var(--panel);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 32px rgba(0,0,0,.35)}
+
+  /* Marca */
+  .brand{position:fixed;top:16px;left:16px;display:flex;gap:12px;align-items:center;padding:10px 16px 10px 12px}
+  .brand img{width:38px;height:38px;flex:none;border-radius:50%;background:#f4f1ec;padding:3px;box-sizing:border-box;object-fit:contain;box-shadow:0 0 0 2px var(--accent)}
+  .brand b{display:block;font-size:15px;font-weight:700;letter-spacing:.2px}
+  .brand span{font-size:12px;color:var(--muted)}
+
+  /* Barras de botones */
+  .bar{position:fixed;display:flex;align-items:center;gap:4px;padding:5px}
+  .bar .lbl{white-space:nowrap;font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);padding:0 8px 0 6px}
+  .bar .sep{width:1px;align-self:stretch;background:var(--line);margin:4px 6px}
+  .bar button{white-space:nowrap;font:500 13px Inter,system-ui,sans-serif;color:var(--text);background:var(--btn);border:0;border-radius:9px;padding:8px 12px;cursor:pointer;display:flex;gap:6px;align-items:center;transition:background .15s}
+  .bar button:hover{background:var(--btn-hover)}
+  .bar button.active{background:var(--accent);color:var(--accent-ink);font-weight:600}
+  .bar button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .bar button.add{color:var(--accent)}
+  #views{top:16px;left:50%;transform:translateX(-50%)}
+  #dock{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px}
+  #dock .bar{position:static}
+
+  /* Ayuda */
+  .help{position:fixed;left:16px;bottom:16px;max-width:300px;font-size:12.5px;line-height:1.55;padding:0}
+  .help summary{cursor:pointer;padding:10px 14px;font-weight:600;list-style:none;display:flex;justify-content:space-between}
+  .help summary::after{content:'▾';color:var(--muted)}
+  .help:not([open]) summary::after{content:'▸'}
+  .help ul{margin:0;padding:0 14px 12px 14px;list-style:none;color:#cfcac3}
+  .help li{margin:5px 0}
+  kbd{font:600 11px Inter,system-ui;background:rgba(255,255,255,.1);border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:1px 6px;color:var(--text)}
+
+  /* Imagen de referencia */
+  #ref{position:fixed;left:16px;top:76px;margin:0;padding:8px;width:220px}
+  #ref figcaption{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:600;padding:0 4px 6px}
+  #ref button{background:none;border:0;color:var(--muted);font-size:18px;cursor:pointer;line-height:1}
+  #ref canvas{width:100%;border-radius:8px;display:block}
+
+  /* Aviso */
+  #msg{position:fixed;top:76px;left:50%;transform:translateX(-50%);font-size:13px;padding:8px 14px;border-radius:10px;background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(14px)}
+  #msg:empty{display:none}
+
+  /* Panel lateral (lil-gui) con el mismo estilo */
+  .lil-gui{
+    --background-color:transparent; --widget-color:rgba(255,255,255,.07); --hover-color:rgba(255,255,255,.13); --focus-color:rgba(255,255,255,.16);
+    --text-color:var(--text); --title-background-color:transparent; --title-text-color:var(--text);
+    --number-color:var(--accent); --string-color:var(--accent); --font-family:Inter,system-ui,sans-serif;
+    --font-size:12.5px; --input-font-size:12.5px; --widget-height:26px; --padding:7px; --spacing:7px;
+    --widget-border-radius:7px; --name-width:44%; --folder-indent:6px; --scrollbar-width:6px
+  }
+  .lil-gui.autoPlace{top:16px;right:16px;max-height:calc(100% - 32px);background:var(--panel);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 32px rgba(0,0,0,.35);overflow:hidden auto}
+  .lil-gui.root>.title{font-size:14px;font-weight:700;padding:12px 14px}
+  .lil-gui .lil-gui>.title{font-weight:600;border-top:1px solid var(--line);padding-top:9px;padding-bottom:9px}
+  .lil-gui .lil-gui .lil-gui>.title{border:0;color:#cfcac3;font-weight:500}
+  .lil-gui .controller.function button{background:rgba(255,255,255,.07)}
+  .lil-gui .controller.function button:hover{background:rgba(255,255,255,.14)}
+  .lil-gui .controller.function .name{text-align:left;padding-left:4px}
+
+  .ico{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .bar button.icon-only{padding:8px 10px;font-weight:700}
+  .bar kbd{margin-left:2px;font-size:10px;padding:0 5px;opacity:.7}
+  .bar button.active kbd{background:rgba(0,0,0,.15);border-color:rgba(0,0,0,.2);color:var(--accent-ink)}
+  .brand a{color:var(--accent);font-size:12px;text-decoration:none;margin-left:6px}
+  .brand a:hover{text-decoration:underline}
+
+  /* Qué está seleccionado */
+  #chip{display:flex;align-items:center;gap:8px;padding:6px 6px 6px 12px;border-radius:999px;font-size:12.5px;white-space:nowrap}
+  #chip[hidden]{display:none}
+  #chip i{width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 10px var(--accent)}
+  #chip button{background:var(--btn);border:0;color:var(--muted);border-radius:999px;width:22px;height:22px;cursor:pointer}
+  #chip button:hover{background:var(--btn-hover);color:var(--text)}
+
+  /* Carga y bienvenida */
+  #loader{position:fixed;inset:0;display:grid;place-items:center;background:#141418;z-index:10;transition:opacity .5s}
+  #loader.done{opacity:0;pointer-events:none}
+  #loader div{text-align:center;color:var(--muted);font-size:13px}
+  #loader svg{width:64px;height:64px;display:block;margin:0 auto 14px;animation:pulse 1.4s ease-in-out infinite}
+  @keyframes pulse{50%{transform:scale(.9);opacity:.6}}
+  @media (prefers-reduced-motion:reduce){#loader svg{animation:none}}
+  dialog{border:0;padding:0;background:none;color:var(--text);max-width:min(560px,calc(100% - 32px))}
+  dialog::backdrop{background:rgba(8,8,12,.6);backdrop-filter:blur(4px)}
+  .welcome{padding:26px 26px 20px}
+  .welcome h1{margin:0 0 6px;font-size:22px}
+  .welcome>p{margin:0 0 18px;color:#cfcac3;font-size:14px;line-height:1.5}
+  .steps{list-style:none;margin:0 0 20px;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .steps li{background:var(--btn);border:1px solid var(--line);border-radius:10px;padding:12px;font-size:12.5px;line-height:1.45;color:#cfcac3}
+  .steps b{display:block;color:var(--accent);font-size:13.5px;margin-bottom:4px}
+  .welcome footer{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+  .welcome small{color:var(--muted);font-size:11px;line-height:1.5;max-width:330px}
+  .welcome small a{color:var(--muted)}
+  .primary{font:600 14px Inter,system-ui,sans-serif;background:var(--accent);color:var(--accent-ink);border:0;border-radius:10px;padding:10px 22px;cursor:pointer}
+  .primary:focus-visible{outline:2px solid #fff;outline-offset:2px}
+  @media (max-width:520px){.steps{grid-template-columns:1fr}}
+
+  @media (max-width:1180px){
+    .brand{display:none}
+    #views,#dock{left:16px;transform:none;max-width:calc(100% - 380px)}
+    #views,#tools{flex-wrap:wrap}
+    #dock{align-items:flex-start}
+    .help{bottom:auto;top:76px}
+    #ref{top:130px}
+  }
+  @media (max-width:700px){
+    .bar .lbl{display:none}
+    #views{max-width:calc(100% - 32px)}
+    #dock{max-width:none;width:calc(100% - 32px);align-items:center}
+    #tools{justify-content:center}
+    .help{display:none}
+    #msg{top:auto;bottom:120px}
+    .bar kbd{display:none}
+    .lil-gui.autoPlace{top:auto;bottom:192px;left:16px;right:16px;width:auto!important;max-height:45vh}
+  }
+</style>
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+}}
+</script>
+</head>
+<body>
+<div id="loader" role="status"><div>
+  <svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" fill="#2a2620"/><path d="M20 6a14 14 0 0 1 0 28z" fill="#f2b15c"/><circle cx="20" cy="20" r="14" fill="none" stroke="#f2b15c" stroke-width="2"/></svg>
+  Preparando el estudio…
+</div></div>
+
+<dialog id="welcome" aria-labelledby="wTitle">
+  <div class="welcome glass">
+    <h1 id="wTitle">Estudio de Luz</h1>
+    <p>Una herramienta gratuita para ilustradores: coloca maniquíes, mueve las luces y mira cómo la luz y la sombra construyen las formas.</p>
+    <ol class="steps">
+      <li><b>1 · Posa</b>Haz clic en una parte del maniquí (dedos incluidos) y gírala con los anillos. O elige una pose, o súbela desde una foto.</li>
+      <li><b>2 · Ilumina</b>Haz clic en una esfera de color y arrástrala, o prueba un esquema clásico: Rembrandt, contraluz, tres puntos…</li>
+      <li><b>3 · Estudia</b>En <i>Material</i> usa <i>Toon 2 tonos</i> para ver dónde cae la línea de sombra, y <i>Ver solo valores</i> para leer los grises.</li>
+      <li><b>4 · Fuego</b>En <i>Luces → Fuego</i> ponlo en la palma y cierra la mano: el fuego busca salida entre los dedos.</li>
+    </ol>
+    <footer>
+      <small>Gratis y de código abierto · <a id="repoLink" href="https://github.com/Miguechavarria/estudio-de-luz" target="_blank" rel="noopener">GitHub</a><br>
+        Maniquí Xbot (Mixamo, vía three.js) · Cabeza de Lee Perry-Smith (CC BY 3.0) · three.js · MediaPipe</small>
+      <button class="primary" id="startBtn" autofocus>Empezar</button>
+    </footer>
+  </div>
+</dialog>
+
+<header class="brand glass">
+  <img src="assets/logo-mael.png" alt="Logo de Mael" width="38" height="38">
+  <div><b>Estudio de Luz</b><span>Luz y sombra para ilustrar · gratis</span></div>
+</header>
+
+<nav id="views" class="bar glass" aria-label="Cámara">
+  <button class="icon-only" id="helpBtn" title="Cómo se usa" aria-label="Cómo se usa">?</button>
+  <span class="sep"></span>
+  <span class="lbl">Cámara</span>
+  <button data-v="0,0,1">Frontal</button><button data-v="0,0,-1">Trasera</button>
+  <button data-v="-1,0,0">Lateral izq.</button><button data-v="1,0,0">Lateral der.</button>
+  <button data-v="0,1,0.001">Superior</button><button data-v="1,0.6,1">3/4</button>
+</nav>
+
+<div id="dock">
+<div id="chip" class="glass" hidden><i></i><span></span><button id="chipX" title="Soltar selección (Esc)" aria-label="Soltar selección">×</button></div>
+<div id="tools" class="bar glass" role="toolbar" aria-label="Herramientas">
+  <span class="lbl">Clic hace</span>
+  <button data-tool="joint" class="active" title="Clic en una parte del cuerpo para girarla (tecla 1)"><svg class="ico" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg>Articulación<kbd>1</kbd></button>
+  <button data-tool="move" title="Clic en un personaje para moverlo (tecla 2)"><svg class="ico" viewBox="0 0 24 24"><path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3"/></svg>Mover<kbd>2</kbd></button>
+  <button data-tool="turn" title="Clic en un personaje para girarlo entero (tecla 3)"><svg class="ico" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="9" ry="4"/><path d="M12 3v18"/></svg>Girar<kbd>3</kbd></button>
+  <span class="sep"></span>
+  <button class="add" id="addMan" title="Añadir un maniquí articulado"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="4.5" r="2.5"/><path d="M12 8v7M7 11h10M9 22l3-7 3 7"/></svg>Maniquí</button>
+  <button class="add" id="addHand" title="Añadir una mano grande articulada"><svg class="ico" viewBox="0 0 24 24"><path d="M8 13V5a1.5 1.5 0 0 1 3 0v6m0-1V4a1.5 1.5 0 0 1 3 0v7m0-1V5.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-1a6 6 0 0 1-5-3l-2-4a1.5 1.5 0 0 1 2.6-1.5L8 15"/></svg>Mano</button>
+  <button class="add" id="addPhoto" title="Sube una foto y el maniquí seleccionado (o uno nuevo) copia la pose"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="14" rx="2"/><circle cx="12" cy="13" r="3.5"/><path d="M8 6l2-3h4l2 3"/></svg>Pose desde foto</button>
+  <input type="file" id="photo" accept="image/*" hidden>
+</div>
+</div>
+
+<figure id="ref" class="glass" hidden>
+  <figcaption>Referencia <button id="refClose" aria-label="Cerrar referencia">×</button></figcaption>
+  <canvas></canvas>
+</figure>
+
+<details class="help glass" open>
+  <summary>Controles</summary>
+  <ul>
+    <li><kbd>Arrastrar</kbd> orbitar · <kbd>Rueda</kbd> zoom · <kbd>Clic der.</kbd> desplazar</li>
+    <li><b>Clic en el maniquí</b>: elige la articulación más cercana (dedos incluidos) y gírala con los anillos.</li>
+    <li><b>Clic en una esfera de color</b>: mueve esa luz.</li>
+    <li><kbd>Doble clic</kbd> acerca la cámara a ese punto</li>
+    <li><kbd>Esc</kbd> suelta la selección</li>
+  </ul>
+</details>
+<div id="msg" role="status"></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { TransformControls } from 'three/addons/controls/TransformControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { LightProbeGenerator } from 'three/addons/lights/LightProbeGenerator.js';
+import GUI from 'three/addons/libs/lil-gui.module.min.js';
+
+const msgEl = document.getElementById('msg');
+let msgTimer;
+const say = (t, ms = 2500) => { msgEl.textContent = t; clearTimeout(msgTimer); if (ms) msgTimer = setTimeout(() => (msgEl.textContent = ''), ms); };
+const MODELS_URL = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r160/examples/models/gltf/';
+const rad = THREE.MathUtils.degToRad;
+const V3 = THREE.Vector3, Q = THREE.Quaternion;
+
+// ================= Escena =================
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#2a2a30');
+const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.05, 200);
+camera.position.set(0, 2.5, 9);
+const orbit = new OrbitControls(camera, renderer.domElement);
+orbit.target.set(0, 1, 0);
+orbit.enableDamping = true;
+
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: '#8a8070', roughness: 1 }));
+floor.rotation.x = -Math.PI / 2;
+floor.receiveShadow = true;
+scene.add(floor);
+
+const aim = new THREE.Object3D(); // centro de los personajes: hacia ahí apuntan sol, spot y rim
+aim.position.set(0, 1, 0);
+scene.add(aim);
+
+// Post-proceso: oclusión ambiental (GTAO)
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const gtao = new GTAOPass(scene, camera, innerWidth, innerHeight);
+gtao.updateGtaoMaterial({ radius: 0.35, thickness: 1 });
+composer.addPass(gtao);
+composer.addPass(new OutputPass());
+
+// Rebote de luz (indirecta aproximada): se captura el entorno iluminado en un cubemap y se aplica como sonda de luz
+const cubeRT = new THREE.WebGLCubeRenderTarget(64);
+const cubeCam = new THREE.CubeCamera(0.05, 100, cubeRT);
+const probe = new THREE.LightProbe();
+scene.add(probe);
+
+// ================= Materiales =================
+function gradient(n) {
+  const d = new Uint8Array(n * 4);
+  for (let i = 0; i < n; i++) { const v = Math.round(255 * i / (n - 1)); d.set([v, v, v, 255], i * 4); }
+  const t = new THREE.DataTexture(d, n, 1);
+  t.minFilter = t.magFilter = THREE.NearestFilter;
+  t.needsUpdate = true;
+  return t;
+}
+const materials = {
+  'Arcilla mate': new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0 }),
+  'Brillante (ver brillo especular)': new THREE.MeshStandardMaterial({ roughness: 0.25, metalness: 0 }),
+  'Toon 3 tonos (luz/medio/sombra)': new THREE.MeshToonMaterial({ gradientMap: gradient(3) }),
+  'Toon 2 tonos (luz/sombra)': new THREE.MeshToonMaterial({ gradientMap: gradient(2) }),
+};
+
+// ================= Luces =================
+const lights = {};
+const handles = [];
+function addMovable(name, light, pos, color) {
+  const handle = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 12), new THREE.MeshBasicMaterial({ color }));
+  handle.position.set(...pos);
+  handle.add(light); // la luz vive dentro de su esfera: mover la esfera = mover la luz
+  light.color.set(color);
+  if (light.target) light.target = aim;
+  light.castShadow = true;
+  light.shadow.mapSize.set(2048, 2048);
+  light.shadow.bias = -0.0005;
+  light.shadow.normalBias = 0.02;
+  if (light.isDirectionalLight) Object.assign(light.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 0.5, far: 40 });
+  scene.add(handle);
+  handles.push(handle);
+  lights[name] = { light, handle, color };
+}
+addMovable('Direccional (sol)', new THREE.DirectionalLight('#fff', 2.5), [-3, 5, 4], '#fff4e0');
+addMovable('Focal (spot)', new THREE.SpotLight('#fff', 60, 0, Math.PI / 7, 0.3, 2), [3, 4, 3], '#ffe0b0');
+addMovable('Puntual (bombilla)', new THREE.PointLight('#fff', 25, 0, 2), [2, 2, 3], '#ffd080');
+addMovable('Contraluz (rim)', new THREE.DirectionalLight('#fff', 3), [1.5, 3, -4], '#b0d0ff');
+addMovable('Fuego (fogata / antorcha)', new THREE.PointLight('#fff', 30, 0, 2), [1, 0.35, 1.5], '#ff8a2a');
+const fire = lights['Fuego (fogata / antorcha)'];
+fire.fire = { intensity: 30, flicker: 0.35, size: 1 }; // el bucle hace parpadear la luz alrededor de esta intensidad
+fire.light.shadow.mapSize.set(1024, 1024);
+fire.light.shadow.camera.near = 0.01; // la llama puede estar a centímetros de los dedos
+fire.handle.geometry = new THREE.SphereGeometry(0.03, 12, 8); // la llama de partículas es lo visible; esto es solo el agarre
+Object.assign(fire.handle.material, { transparent: true, opacity: 0.4 });
+const ambient = new THREE.AmbientLight('#ffffff', 0.1);
+const hemi = new THREE.HemisphereLight('#bcd4ff', '#5a4630', 0.8);
+scene.add(ambient, hemi);
+for (const n of ['Focal (spot)', 'Puntual (bombilla)', 'Contraluz (rim)', 'Fuego (fogata / antorcha)']) lights[n].handle.visible = false;
+hemi.visible = false;
+
+// ================= Personajes =================
+const subjects = []; // grupos raíz con userData.isCharacter
+let selChar = null;
+const loader = new GLTFLoader();
+const gltfCache = {};
+const loadGLTF = file => (gltfCache[file] ??= new Promise((ok, fail) => loader.load(MODELS_URL + file, ok, undefined, fail)));
+
+const charCount = {};
+function newRoot(kind) {
+  const root = new THREE.Group();
+  const n = (charCount[kind] = (charCount[kind] || 0) + 1);
+  root.userData = { isCharacter: true, kind, joints: {}, label: { mannequin: 'Maniquí ' + n, hand: 'Mano ' + n, static: 'Modelo' }[kind] };
+  scene.add(root);
+  subjects.push(root);
+  return root;
+}
+
+// Nombres de articulación (los que usan las poses) -> huesos del esqueleto Mixamo del Xbot
+const MAP = { hips: 'Hips', spine: 'Spine', chest: 'Spine2', neck: 'Neck', head: 'Head' };
+for (const [S, N] of [['L', 'Left'], ['R', 'Right']]) {
+  Object.assign(MAP, { ['shoulder_' + S]: N + 'Arm', ['elbow_' + S]: N + 'ForeArm', ['wrist_' + S]: N + 'Hand', ['hip_' + S]: N + 'UpLeg', ['knee_' + S]: N + 'Leg', ['ankle_' + S]: N + 'Foot' });
+  for (const f of ['index', 'middle', 'ring', 'pinky', 'thumb'])
+    for (let i = 1; i <= 3; i++) MAP[`${S}_${f}_${i}`] = N + 'Hand' + f[0].toUpperCase() + f.slice(1) + i;
+}
+const FINGER_BONE = /Hand(Thumb|Index|Middle|Ring|Pinky)/;
+
+// Guarda la postura actual como "reposo": rotación local y orientación del padre respecto al personaje
+function captureRest(root) {
+  root.updateMatrixWorld(true);
+  const inv = root.getWorldQuaternion(new Q()).invert();
+  for (const b of root.userData.allBones) {
+    b.userData.L0 = b.quaternion.clone();
+    b.userData.P0 = inv.clone().multiply(b.parent.getWorldQuaternion(new Q()));
+  }
+}
+// Gira una articulación [x,y,z] grados sobre los ejes del PERSONAJE (no los del hueso), partiendo del reposo.
+// Así "x negativo = brazo/pierna adelante" vale para cualquier hueso aunque cada uno tenga ejes distintos.
+function setJ(root, name, [x, y, z]) {
+  setJQ(root, name, new Q().setFromEuler(new THREE.Euler(rad(x), rad(y), rad(z))));
+}
+function setJQ(root, name, d) {
+  const b = root.userData.joints[name];
+  if (!b) return;
+  const { L0, P0 } = b.userData;
+  b.quaternion.copy(P0).invert().multiply(d).multiply(P0).multiply(L0);
+}
+
+async function makeXbot(kind) {
+  let gltf;
+  try { say('Cargando maniquí…', 0); gltf = await loadGLTF('Xbot.glb'); say(''); }
+  catch { say('No se pudo cargar el maniquí (¿sin internet?)', 4000); return null; }
+  const model = cloneSkinned(gltf.scene);
+  const root = newRoot(kind);
+  root.add(model);
+  const ud = root.userData;
+  ud.allBones = []; ud.bones = [];
+  model.traverse(o => {
+    if (o.isBone) { ud.allBones.push(o); if (o.children.some(c => c.isBone) && !/Eye/.test(o.name)) ud.bones.push(o); }
+    if (o.isSkinnedMesh) o.frustumCulled = false; // la caja de la pose original no sirve al posar
+  });
+  for (const k in MAP) ud.joints[k] = model.getObjectByName('mixamorig' + MAP[k]);
+  captureRest(root);
+  setJ(root, 'shoulder_L', [0, 0, -90]); setJ(root, 'shoulder_R', [0, 0, 90]); // de pose en T a brazos abajo
+  captureRest(root);
+  return root;
+}
+
+async function addMannequin() {
+  const root = await makeXbot('mannequin');
+  if (!root) return;
+  const n = subjects.filter(o => o.userData.kind === 'mannequin').length - 1;
+  root.position.set(((n % 3) - (n % 3 === 2 ? 3 : 0)) * 1.1, 0, -Math.floor(n / 3) * 1.3); // 0, +1.1, -1.1 por fila
+  applyPose(root, params.pose);
+  computeCaps(root);
+  applyMaterial();
+  select(root);
+  return root;
+}
+
+// Cápsulas de choque para el fuego: un segmento por hueso (hueso -> hijo) con el grosor medio de la malla alrededor
+function computeCaps(root) {
+  const ud = root.userData, only = ud.kind === 'hand' ? /Right(ForeArm|Hand)/ : null;
+  const childOf = b => (/Hand$/.test(b.name) && b.children.find(c => /Middle1$/.test(c.name))) || b.children.find(c => c.isBone);
+  const bones = ud.bones.filter(b => !only || only.test(b.name));
+  root.updateMatrixWorld(true);
+  const segs = new Map(bones.map(b => [b, new THREE.Line3(b.getWorldPosition(new V3()), childOf(b).getWorldPosition(new V3()))]));
+  const sum = new Map(), cnt = new Map(), v = new V3(), cp = new V3();
+  root.traverse(o => {
+    if (!o.isSkinnedMesh) return;
+    o.skeleton.update();
+    const si = o.geometry.attributes.skinIndex, sw = o.geometry.attributes.skinWeight;
+    for (let i = 0; i < si.count; i += 3) { // 1 de cada 3 vértices basta para el promedio
+      let best = 0;
+      for (let k = 1; k < 4; k++) if (sw.getComponent(i, k) > sw.getComponent(i, best)) best = k;
+      const b = o.skeleton.bones[si.getComponent(i, best)], L = segs.get(b);
+      if (!L) continue;
+      o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld);
+      sum.set(b, (sum.get(b) || 0) + L.closestPointToPoint(v, true, cp).distanceTo(v));
+      cnt.set(b, (cnt.get(b) || 0) + 1);
+    }
+  });
+  ud.caps = [];
+  for (const b of bones) {
+    if (!cnt.get(b)) continue;
+    const r = sum.get(b) / cnt.get(b);
+    ud.caps.push({ bone: b, child: childOf(b), r });
+    // la palma es ancha: cápsulas extra hacia la base de cada dedo para que el fuego no la atraviese
+    if (/Hand$/.test(b.name)) for (const c of b.children) if (/(Index|Ring|Pinky)1$/.test(c.name)) ud.caps.push({ bone: b, child: c, r: r * 0.7 });
+  }
+}
+
+// ================= Pose desde una foto (MediaPipe, corre en el navegador: la imagen no se sube a ningún servidor) =================
+let landmarkerP = null;
+function getLandmarker() {
+  return landmarkerP ??= (async () => {
+    const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+    const { FilesetResolver, PoseLandmarker } = await import(MP + '/vision_bundle.mjs');
+    const files = await FilesetResolver.forVisionTasks(MP + '/wasm');
+    const make = delegate => PoseLandmarker.createFromOptions(files, {
+      baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task', delegate },
+      runningMode: 'IMAGE', numPoses: 1,
+    });
+    return make('GPU').catch(() => make('CPU'));
+  })().catch(e => { landmarkerP = null; throw e; });
+}
+// Puntos 3D de MediaPipe (y hacia abajo, z hacia la cámara negativo) -> ejes del personaje (y arriba, mira a +z, izquierda = +x)
+function poseFromLandmarks(root, lm) {
+  const P = i => new V3(lm[i].x, -lm[i].y, -lm[i].z);
+  const mid = (a, b) => P(a).add(P(b)).multiplyScalar(0.5);
+  const basis = (x, up) => {
+    x.normalize();
+    up.sub(x.clone().multiplyScalar(up.dot(x))).normalize();
+    return new Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, up, new V3().crossVectors(x, up)));
+  };
+  for (const b of root.userData.allBones) b.quaternion.copy(b.userData.L0);
+  const torsoUp = mid(11, 12).sub(mid(23, 24));
+  const Bhips = basis(P(23).sub(P(24)), torsoUp.clone());
+  const Bchest = basis(P(11).sub(P(12)), torsoUp.clone());
+  const earX = P(7).sub(P(8)).normalize();
+  const Bhead = basis(earX.clone(), new V3().crossVectors(P(0).sub(mid(7, 8)), earX));
+  setJQ(root, 'hips', Bhips);
+  setJQ(root, 'chest', Bhips.clone().invert().multiply(Bchest));
+  setJQ(root, 'head', Bchest.clone().invert().multiply(Bhead));
+  root.updateMatrixWorld(true);
+  const J = root.userData.joints, rq = root.getWorldQuaternion(new Q());
+  // gira el hueso lo mínimo para que apunte de "from" a "to"
+  const aimBone = (bone, child, from, to) => {
+    const target = to.clone().sub(from).applyQuaternion(rq).normalize();
+    const cur = child.getWorldPosition(new V3()).sub(bone.getWorldPosition(new V3())).normalize();
+    const w = new Q().setFromUnitVectors(cur, target).multiply(bone.getWorldQuaternion(new Q()));
+    bone.quaternion.copy(bone.parent.getWorldQuaternion(new Q()).invert().multiply(w));
+    bone.updateMatrixWorld(true);
+  };
+  for (const [S, o] of [['L', 0], ['R', 1]]) { // MediaPipe: índices impares = lado izquierdo
+    aimBone(J['shoulder_' + S], J['elbow_' + S], P(11 + o), P(13 + o));
+    aimBone(J['elbow_' + S], J['wrist_' + S], P(13 + o), P(15 + o));
+    aimBone(J['wrist_' + S], J[S + '_middle_1'], P(15 + o), mid(17 + o, 19 + o));
+    aimBone(J['hip_' + S], J['knee_' + S], P(23 + o), P(25 + o));
+    aimBone(J['knee_' + S], J['ankle_' + S], P(25 + o), P(27 + o));
+    aimBone(J['ankle_' + S], J['ankle_' + S].children.find(c => c.isBone), P(27 + o), P(31 + o));
+  }
+  applyHand(root, 'L', 'Relajada'); applyHand(root, 'R', 'Relajada');
+  ground(root);
+}
+const BONES_2D = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [27, 31], [24, 26], [26, 28], [28, 32], [15, 19], [16, 20]];
+function showRef(img, lm) {
+  const box = document.getElementById('ref'), cv = box.querySelector('canvas'), ctx = cv.getContext('2d');
+  cv.width = 440; cv.height = Math.round(440 * img.naturalHeight / img.naturalWidth);
+  ctx.drawImage(img, 0, 0, cv.width, cv.height);
+  ctx.strokeStyle = '#f2b15c'; ctx.fillStyle = '#f2b15c'; ctx.lineWidth = 3;
+  for (const [a, b] of BONES_2D) { ctx.beginPath(); ctx.moveTo(lm[a].x * cv.width, lm[a].y * cv.height); ctx.lineTo(lm[b].x * cv.width, lm[b].y * cv.height); ctx.stroke(); }
+  box.hidden = false;
+  document.querySelector('.help').open = false;
+}
+async function poseFromPhoto(file) {
+  if (!file?.type.startsWith('image/')) return say('Ese archivo no es una imagen');
+  const img = new Image();
+  img.src = URL.createObjectURL(file);
+  try { await img.decode(); } catch { return say('No se pudo abrir la imagen'); }
+  say('Analizando la pose…', 0);
+  let res;
+  try { res = (await getLandmarker()).detect(img); }
+  catch (e) { console.error(e); return say('No se pudo cargar el detector de poses (¿sin internet?)', 4000); }
+  if (!res.worldLandmarks?.[0]) return say('No encontré a ninguna persona en la imagen', 4000);
+  showRef(img, res.landmarks[0]);
+  const root = selChar?.userData.kind === 'mannequin' ? selChar : await addMannequin();
+  if (!root) return;
+  poseFromLandmarks(root, res.worldLandmarks[0]);
+  say('Pose aplicada. Retoca con clic lo que haga falta.', 3500);
+}
+
+async function addBigHand() {
+  const root = await makeXbot('hand');
+  if (!root) return;
+  // dejar solo los triángulos del antebrazo y la mano derecha
+  const keep = /Right(ForeArm|Hand)/;
+  root.traverse(o => {
+    if (!o.isSkinnedMesh) return;
+    const g = o.geometry, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, bones = o.skeleton.bones;
+    const kept = new Uint8Array(si.count);
+    for (let i = 0; i < si.count; i++) {
+      let best = 0;
+      for (let k = 1; k < 4; k++) if (sw.getComponent(i, k) > sw.getComponent(i, best)) best = k;
+      kept[i] = keep.test(bones[si.getComponent(i, best)].name);
+    }
+    const src = g.index.array, idx = [];
+    for (let t = 0; t < src.length; t += 3) if (kept[src[t]] || kept[src[t + 1]] || kept[src[t + 2]]) idx.push(src[t], src[t + 1], src[t + 2]);
+    const g2 = new THREE.BufferGeometry();
+    for (const k in g.attributes) g2.setAttribute(k, g.attributes[k]);
+    g2.setIndex(idx);
+    o.geometry = g2;
+  });
+  setJ(root, 'shoulder_R', [0, 0, -180]); // brazo hacia arriba
+  const model = root.children[0];
+  model.rotation.y = Math.PI / 2; // palma hacia la cámara frontal
+  model.scale.setScalar(4);
+  root.updateMatrixWorld(true);
+  model.position.sub(root.userData.joints.elbow_R.getWorldPosition(new V3())); // el gizmo de mover queda en el codo
+  const n = subjects.filter(o => o.userData.kind === 'hand').length - 1;
+  root.position.set(-2.8 - n * 1.2, 0, 1);
+  applyHand(root, 'R', 'Relajada');
+  ground(root);
+  computeCaps(root);
+  applyMaterial();
+  select(root);
+}
+
+// ================= Poses =================
+const HANDS = {
+  'Abierta': { f: [0, 0, 0], t: [0, 0, 0] },
+  'Relajada': { f: [15, 25, 15], t: [10, 15, 10] },
+  'Puño': { f: [85, 100, 60], t: [30, 45, 40] },
+  'Señalar': { f: [85, 100, 60], t: [30, 45, 40], index: [0, 0, 0] },
+  'Paz (V)': { f: [85, 100, 60], t: [30, 45, 40], index: [0, 0, 0], middle: [0, 0, 0] },
+  'Garra': { f: [35, 60, 50], t: [20, 30, 30] },
+  'Agarrar (cilindro)': { f: [55, 60, 40], t: [20, 25, 20] },
+};
+function applyHand(root, S, name) {
+  const h = HANDS[name], s = S === 'L' ? 1 : -1;
+  if (!h) return;
+  for (const f of ['index', 'middle', 'ring', 'pinky', 'thumb']) {
+    const c = f === 'thumb' ? h.t : (h[f] || h.f);
+    // dedos: curvar hacia la palma (eje Z del personaje); pulgar: cruzar sobre la palma (eje Y)
+    for (let i = 1; i <= 3; i++) setJ(root, `${S}_${f}_${i}`, f === 'thumb' ? [0, -s * c[i - 1], 0] : [0, 0, -s * c[i - 1]]);
+  }
+}
+// Grados [x, y, z] por articulación, ejes del personaje. x negativo = brazo/pierna adelante, rodilla x positivo, tronco x positivo = inclinarse.
+const POSES = {
+  'Neutral (de pie)': { j: { shoulder_L: [0, 0, 8], shoulder_R: [0, 0, -8] }, hl: 'Relajada', hr: 'Relajada' },
+  'Caminando': { j: { chest: [0, -6, 0], hip_L: [-25, 0, 0], knee_L: [10, 0, 0], ankle_L: [-5, 0, 0], hip_R: [20, 0, 0], knee_R: [30, 0, 0], ankle_R: [10, 0, 0], shoulder_L: [20, 0, 6], shoulder_R: [-20, 0, -6], elbow_L: [-10, 0, 0], elbow_R: [-25, 0, 0] }, hl: 'Relajada', hr: 'Relajada' },
+  'Corriendo': { j: { spine: [12, 0, 0], chest: [5, -12, 0], head: [-10, 0, 0], hip_L: [-65, 0, 0], knee_L: [80, 0, 0], ankle_L: [-10, 0, 0], hip_R: [35, 0, 0], knee_R: [95, 0, 0], ankle_R: [30, 0, 0], shoulder_L: [45, 0, 8], elbow_L: [-95, 0, 0], shoulder_R: [-55, 0, -8], elbow_R: [-90, 0, 0] }, hl: 'Puño', hr: 'Puño' },
+  'Salto heroico': { j: { chest: [-12, 0, 0], head: [-15, 0, 0], hip_L: [-85, 0, 0], knee_L: [110, 0, 0], hip_R: [25, 0, 0], knee_R: [45, 0, 0], ankle_R: [30, 0, 0], shoulder_R: [0, 0, -165], shoulder_L: [0, 0, 45], elbow_L: [-30, 0, 0] }, hl: 'Abierta', hr: 'Puño', air: 0.35 },
+  'Patada frontal': { j: { spine: [-10, 0, 0], chest: [-8, 0, 0], hip_R: [-95, 0, 0], knee_R: [10, 0, 0], ankle_R: [30, 0, 0], hip_L: [-5, 0, 0], knee_L: [15, 0, 0], shoulder_L: [-30, 0, 50], elbow_L: [-70, 0, 0], shoulder_R: [20, 0, -45], elbow_R: [-40, 0, 0] }, hl: 'Puño', hr: 'Puño' },
+  'Guardia de pelea': { j: { hips: [0, 25, 0], chest: [8, -20, 0], head: [5, -5, 0], hip_L: [-25, 0, 8], knee_L: [30, 0, 0], hip_R: [15, 0, -8], knee_R: [25, 0, 0], shoulder_L: [-55, 0, 25], elbow_L: [-115, 0, 0], shoulder_R: [-35, 0, -30], elbow_R: [-135, 0, 0] }, hl: 'Puño', hr: 'Puño' },
+  'Lanzamiento': { j: { chest: [-5, 35, 0], hip_L: [-30, 0, 0], knee_L: [15, 0, 0], hip_R: [10, 0, 0], knee_R: [20, 0, 0], shoulder_R: [40, 0, -80], elbow_R: [-60, 0, 0], shoulder_L: [-80, 0, 20], head: [0, -25, 0] }, hl: 'Abierta', hr: 'Agarrar (cilindro)' },
+  'Señalando': { j: { chest: [0, -10, 0], head: [0, -10, 0], shoulder_R: [-90, 0, -5], shoulder_L: [0, 0, 8] }, hl: 'Relajada', hr: 'Señalar' },
+  'Agachado': { j: { spine: [30, 0, 0], head: [-25, 0, 0], hip_L: [-110, 0, 10], hip_R: [-110, 0, -10], knee_L: [130, 0, 0], knee_R: [130, 0, 0], ankle_L: [-20, 0, 0], ankle_R: [-20, 0, 0], shoulder_L: [-40, 0, 10], shoulder_R: [-40, 0, -10], elbow_L: [-30, 0, 0], elbow_R: [-30, 0, 0] }, hl: 'Relajada', hr: 'Relajada' },
+  'Sentado en el suelo': { j: { spine: [-10, 0, 0], hip_L: [-90, 0, 10], hip_R: [-90, 0, -10], knee_L: [60, 0, 0], knee_R: [60, 0, 0], shoulder_L: [25, 0, 15], shoulder_R: [25, 0, -15] }, hl: 'Abierta', hr: 'Abierta' },
+  'Palma arriba (sostener fuego)': { j: { head: [20, -10, 0], chest: [5, -10, 0], shoulder_R: [-35, 0, -10], elbow_R: [-75, 0, 0], wrist_R: [0, -90, 0], shoulder_L: [0, 0, 8] }, hl: 'Relajada', hr: 'Abierta' },
+  'Brazos en T': { j: { shoulder_L: [0, 0, 90], shoulder_R: [0, 0, -90] }, hl: 'Abierta', hr: 'Abierta' },
+};
+function applyPose(root, name) {
+  const p = POSES[name];
+  if (!p || root.userData.kind !== 'mannequin') return;
+  for (const b of root.userData.allBones) if (!FINGER_BONE.test(b.name)) b.quaternion.copy(b.userData.L0);
+  for (const [k, d] of Object.entries(p.j)) setJ(root, k, d);
+  applyHand(root, 'L', p.hl); applyHand(root, 'R', p.hr);
+  ground(root, p.air || 0);
+}
+function ground(root, air = 0) { // apoya el punto más bajo en el suelo
+  root.updateMatrixWorld(true);
+  if (root.userData.kind === 'hand') { // el codo de la mano grande toca el suelo
+    root.position.y += 0.12 - root.userData.joints.elbow_R.getWorldPosition(new V3()).y;
+    return;
+  }
+  root.position.y = 0;
+  root.updateMatrixWorld(true);
+  root.traverse(o => o.isSkinnedMesh && o.skeleton.update());
+  root.position.y = air - new THREE.Box3().setFromObject(root, true).min.y;
+}
+// caja aproximada de todos los personajes (para cámara y luces)
+function subjectsBox() {
+  const box = new THREE.Box3(), p = new V3();
+  for (const o of subjects) {
+    if (o.userData.kind === 'hand') box.expandByPoint(o.userData.joints.wrist_R.getWorldPosition(p)).expandByPoint(o.userData.joints.elbow_R.getWorldPosition(p));
+    else if (o.userData.allBones) o.userData.allBones.forEach(b => box.expandByPoint(b.getWorldPosition(p)));
+    else box.expandByObject(o);
+  }
+  return box;
+}
+
+// ================= Modelos fijos (cabeza escaneada y formas) =================
+let staticRoot = null;
+const shapes = {
+  'Esfera': () => new THREE.Mesh(new THREE.SphereGeometry(0.8, 64, 48)),
+  'Cubo': () => new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.3, 1.3)),
+  'Cilindro': () => new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 1.6, 64)),
+  'Cono': () => new THREE.Mesh(new THREE.ConeGeometry(0.7, 1.6, 64)),
+  'Toro (dona)': () => { const t = new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.25, 32, 96)); t.rotation.x = 0.6; return t; },
+  'Nudo (formas complejas)': () => new THREE.Mesh(new THREE.TorusKnotGeometry(0.55, 0.2, 200, 32)),
+  'Bodegón (varias formas)': () => {
+    const g = new THREE.Group();
+    const add = (geo, x, y, z) => { const o = new THREE.Mesh(geo); o.position.set(x, y, z); g.add(o); };
+    add(new THREE.BoxGeometry(1, 1, 1), -0.8, 0.5, 0);
+    add(new THREE.SphereGeometry(0.45, 48, 32), -0.8, 1.45, 0);
+    add(new THREE.CylinderGeometry(0.35, 0.35, 1.4, 48), 0.5, 0.7, -0.3);
+    add(new THREE.ConeGeometry(0.4, 0.9, 48), 0.6, 0.45, 0.7);
+    return g;
+  },
+};
+const MODEL_LIST = { 'Ninguno': null, 'Cabeza (realista)': ['LeePerrySmith/LeePerrySmith.glb', 2], ...Object.fromEntries(Object.keys(shapes).map(k => [k, null])) };
+
+async function setModel(name) {
+  if (staticRoot) { removeChar(staticRoot); staticRoot = null; }
+  if (name === 'Ninguno') return;
+  let obj, h = 1.6;
+  try {
+    if (MODEL_LIST[name]) {
+      say('Cargando modelo…', 0);
+      const [file, height] = MODEL_LIST[name];
+      obj = (await loadGLTF(file)).scene; h = height;
+      say('');
+    } else obj = shapes[name]();
+  } catch {
+    say('No se pudo cargar el modelo (¿sin internet?)', 4000);
+    return;
+  }
+  if (params.model !== name) return; // cambió de modelo mientras cargaba
+  const root = staticRoot = newRoot('static');
+  root.position.set(0, 0, 1.2);
+  root.add(obj);
+  const box = new THREE.Box3();
+  const measure = () => { root.updateMatrixWorld(true); return box.setFromObject(obj, true); };
+  obj.scale.setScalar(1); obj.position.set(0, 0, 0);
+  measure();
+  obj.scale.multiplyScalar(h / (box.max.y - box.min.y));
+  measure();
+  const c = box.getCenter(new V3()).sub(root.position);
+  obj.position.set(-c.x, -box.min.y, -c.z);
+  applyMaterial();
+}
+function removeChar(root) {
+  if (gizmo.object && isInside(gizmo.object, root)) gizmo.detach();
+  if (isInside(fire.handle, root)) scene.attach(fire.handle); // el fuego no se va con el personaje borrado
+  scene.remove(root);
+  subjects.splice(subjects.indexOf(root), 1);
+  if (selChar === root) selChar = null;
+}
+const isInside = (o, root) => { for (; o; o = o.parent) if (o === root) return true; return false; };
+function applyMaterial() {
+  const mat = materials[params.material];
+  for (const r of subjects) r.traverse(o => { if (o.isMesh) { o.material = mat; o.castShadow = o.receiveShadow = true; } });
+}
+
+// ================= Selección y gizmo =================
+const gizmo = new TransformControls(camera, renderer.domElement);
+gizmo.addEventListener('dragging-changed', e => (orbit.enabled = !e.value));
+scene.add(gizmo);
+function gizmoOn(obj, mode, space = 'world', onlyY = false) {
+  gizmo.attach(obj);
+  gizmo.setMode(mode);
+  gizmo.setSpace(space);
+  gizmo.showX = gizmo.showZ = !onlyY;
+}
+function select(root, joint) {
+  selChar = root;
+  if (joint) root.userData.lastJoint = joint;
+  joint = root.userData.lastJoint;
+  if (params.tool === 'joint' && joint) gizmoOn(joint, 'rotate', 'local');
+  else if (params.tool === 'turn') gizmoOn(root, 'rotate', 'world', true);
+  else gizmoOn(root, 'translate');
+}
+// hueso cuyo segmento (hueso -> hijo) pasa más cerca del punto clicado
+function nearestBone(root, p) {
+  let best = null, bd = Infinity;
+  const line = new THREE.Line3(), q = new V3();
+  for (const b of root.userData.bones) {
+    b.getWorldPosition(line.start);
+    b.children.find(c => c.isBone).getWorldPosition(line.end);
+    const d = line.closestPointToPoint(p, true, q).distanceToSquared(p);
+    if (d < bd) { bd = d; best = b; }
+  }
+  return best;
+}
+const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
+function pick(e, objs) {
+  ptr.set(e.clientX / innerWidth * 2 - 1, -e.clientY / innerHeight * 2 + 1);
+  ray.setFromCamera(ptr, camera);
+  for (const r of subjects) r.traverse(o => o.isSkinnedMesh && o.computeBoundingSphere()); // la pose cambió
+  return ray.intersectObjects(objs, true).find(h => h.object.isMesh);
+}
+let down = null;
+renderer.domElement.addEventListener('pointerdown', e => (down = [e.clientX, e.clientY]));
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4 || gizmo.dragging || gizmo.axis) return;
+  const hit = pick(e, [...handles.filter(h => h.visible), ...subjects]);
+  if (!hit) return gizmo.detach();
+  if (handles.includes(hit.object)) return gizmoOn(hit.object, 'translate');
+  let root = hit.object;
+  while (root && !root.userData.isCharacter) root = root.parent;
+  if (root) select(root, root.userData.bones && nearestBone(root, hit.point));
+});
+addEventListener('keydown', e => {
+  if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName) && e.key !== 'Escape') return;
+  if (e.key === 'Escape') { gizmo.detach(); document.activeElement?.blur(); }
+  const b = document.querySelector(`#tools [data-tool="${{ 1: 'joint', 2: 'move', 3: 'turn' }[e.key]}"]`);
+  if (b) b.click();
+});
+renderer.domElement.addEventListener('pointerdown', () => document.activeElement?.blur()); // que Esc y los atajos funcionen tras usar el panel
+// doble clic: la cámara se acerca y gira alrededor de ese punto (para estudiar una mano de cerca)
+renderer.domElement.addEventListener('dblclick', e => {
+  const hit = pick(e, [...subjects, floor]);
+  if (!hit) return;
+  const back = camera.position.clone().sub(hit.point);
+  camAnim = { target: hit.point, pos: hit.point.clone().add(back.setLength(Math.min(back.length(), 1.2))) };
+});
+
+// ================= Cámaras predefinidas =================
+let camAnim = null;
+function view(dir) {
+  const box = subjectsBox();
+  if (box.isEmpty()) box.set(new V3(-1, 0, -1), new V3(1, 2, 1));
+  const c = box.getCenter(new V3());
+  const r = box.getSize(new V3()).length() / 2 + 0.3;
+  const dist = r / Math.tan(rad(camera.fov / 2)) * 1.05 + 0.5;
+  camAnim = { pos: c.clone().add(dir.clone().normalize().multiplyScalar(dist)), target: c };
+}
+document.querySelectorAll('#views button').forEach(b => b.onclick = () => view(new V3(...b.dataset.v.split(',').map(Number))));
+orbit.addEventListener('start', () => (camAnim = null));
+
+// ================= Barra de herramientas =================
+const toolBtns = document.querySelectorAll('#tools [data-tool]');
+toolBtns.forEach(b => b.onclick = () => {
+  params.tool = b.dataset.tool;
+  toolBtns.forEach(x => x.classList.toggle('active', x === b));
+  if (selChar) select(selChar);
+});
+document.getElementById('addMan').onclick = addMannequin;
+document.getElementById('addHand').onclick = addBigHand;
+const photo = document.getElementById('photo');
+document.getElementById('addPhoto').onclick = () => photo.click();
+photo.onchange = () => { const f = photo.files[0]; photo.value = ''; poseFromPhoto(f); };
+document.getElementById('refClose').onclick = () => (document.getElementById('ref').hidden = true);
+
+// Etiqueta de lo seleccionado, en español
+const PARTS = { Hips: 'Cadera', Spine: 'Abdomen', Spine1: 'Torso', Spine2: 'Pecho', Neck: 'Cuello', Head: 'Cabeza', Shoulder: 'Clavícula', Arm: 'Brazo', ForeArm: 'Antebrazo', Hand: 'Mano', UpLeg: 'Muslo', Leg: 'Pierna', Foot: 'Pie', ToeBase: 'Punta del pie', Thumb: 'Pulgar', Index: 'Índice', Middle: 'Corazón', Ring: 'Anular', Pinky: 'Meñique' };
+function partName(n) {
+  const m = n.replace('mixamorig', '').match(/^(Left|Right)?(?:Hand(Thumb|Index|Middle|Ring|Pinky)(\d)|(\w+))$/);
+  if (!m) return n;
+  const side = m[1] ? (m[1] === 'Left' ? ' izq.' : ' der.') : '';
+  return m[2] ? `${PARTS[m[2]]}${side} · falange ${m[3]}` : (PARTS[m[4]] || m[4]) + side;
+}
+const chip = document.getElementById('chip'), chipText = chip.querySelector('span');
+document.getElementById('chipX').onclick = () => gizmo.detach();
+let chipFor;
+function updateChip() { // se llama cada fotograma; solo toca el DOM si cambió la selección o el modo
+  const o = gizmo.object, key = o && o.uuid + gizmo.mode;
+  if (key === chipFor) return;
+  chipFor = key;
+  chip.hidden = !o;
+  if (!o) return;
+  const light = Object.entries(lights).find(([, L]) => L.handle === o);
+  if (light) { chipText.textContent = 'Luz · ' + light[0]; return; }
+  let root = o;
+  while (root && !root.userData.isCharacter) root = root.parent;
+  chipText.textContent = (root?.userData.label || 'Personaje') + ' · ' + (o === root ? (gizmo.mode === 'rotate' ? 'girar entero' : 'mover') : partName(o.name));
+}
+
+// Bienvenida (primera visita) y botón "?"
+const welcome = document.getElementById('welcome');
+const seen = () => { try { return localStorage.getItem('estudio-luz-visto'); } catch { return null; } };
+document.getElementById('startBtn').onclick = () => welcome.close();
+welcome.addEventListener('close', () => { try { localStorage.setItem('estudio-luz-visto', '1'); } catch {} });
+document.getElementById('helpBtn').onclick = () => welcome.showModal();
+
+// ================= Panel =================
+const params = {
+  model: 'Ninguno', material: 'Arcilla mate', color: '#d9cfc4', floor: true, floorColor: '#8a8070', bg: '#2a2a30', markers: true,
+  tool: 'joint', pose: 'Guardia de pelea', handL: 'Relajada', handR: 'Relajada',
+  ao: true, aoView: false, aoRadius: 0.35, aoIntensity: 1, bounce: true, bounceI: 1.5, gray: false,
+};
+const gui = new GUI({ title: 'Ajustes', width: 320 });
+
+const fc = gui.addFolder('Personaje seleccionado');
+const needSel = kind => { if (selChar && (!kind || selChar.userData.kind === kind)) return selChar; say(kind === 'mannequin' ? 'Primero haz clic en un maniquí' : 'Primero haz clic en un personaje'); };
+fc.add(params, 'pose', Object.keys(POSES)).name('Pose').onChange(v => { const r = needSel('mannequin'); if (r) applyPose(r, v); });
+fc.add(params, 'handL', Object.keys(HANDS)).name('Mano izquierda').onChange(v => { const r = needSel('mannequin'); if (r) applyHand(r, 'L', v); });
+fc.add(params, 'handR', Object.keys(HANDS)).name('Mano derecha').onChange(v => { const r = needSel(); if (r) applyHand(r, 'R', v); });
+fc.add({ f: () => { const r = needSel(); if (r) ground(r); } }, 'f').name('Apoyar en el suelo');
+fc.add({ f: () => { const r = needSel('mannequin'); if (r) applyPose(r, 'Neutral (de pie)'); } }, 'f').name('Reiniciar pose');
+fc.add({ f: () => {
+  const r = needSel(); if (!r) return;
+  if (r === staticRoot) { params.model = 'Ninguno'; staticRoot = null; gui.controllersRecursive().forEach(c => c.updateDisplay()); }
+  removeChar(r);
+} }, 'f').name('Eliminar personaje');
+
+const fp = gui.addFolder('Esquemas de luz clásicos');
+const PRESETS = { // [sol, spot, bombilla, rim, fuego] posiciones (null = apagada), ambiente
+  'Rembrandt (45° arriba)': [[-2.5, 4, 3], null, null, null, null, 0.1],
+  'Lateral / split (90°)': [[-5, 1.2, 0], null, null, null, null, 0.05],
+  'Mariposa (frontal alta)': [[0, 5, 4], null, null, null, null, 0.1],
+  'Cenital (desde arriba)': [[0, 7, 0.3], null, null, null, null, 0.05],
+  'Contrapicado (desde abajo)': [null, [0, 0.15, 3], null, null, null, 0.05],
+  'Contraluz (solo borde)': [null, null, null, [0, 3, -5], null, 0.2],
+  'Tres puntos (key+fill+rim)': [[-3, 4, 3], null, [3, 1.5, 3], [2, 3, -4], null, 0.05],
+  'Fogata nocturna (fuego)': [null, null, null, null, [0.9, 0.02, 1.2], 0.02],
+};
+for (const n in PRESETS) fp.add({ go: () => applyPreset(n) }, 'go').name(n);
+function applyPreset(name) {
+  const p = PRESETS[name];
+  ['Direccional (sol)', 'Focal (spot)', 'Puntual (bombilla)', 'Contraluz (rim)', 'Fuego (fogata / antorcha)'].forEach((n, i) => {
+    const h = lights[n].handle;
+    h.visible = !!p[i];
+    if (p[i] && h.parent !== scene) scene.attach(h); // despegar el fuego de la mano
+    if (p[i]) h.position.set(...p[i]).add(new V3(aim.position.x, 0, aim.position.z));
+  });
+  ambient.intensity = p[5];
+  if (gizmo.object && !gizmo.object.visible) gizmo.detach();
+  gui.controllersRecursive().forEach(c => c.updateDisplay());
+}
+
+const fl = gui.addFolder('Luces');
+fl.add(params, 'markers').name('Mostrar esferas de luz').onChange(v => handles.forEach(h => (h.material.visible = v)));
+for (const [name, L] of Object.entries(lights)) {
+  const f = fl.addFolder(name);
+  f.add(L.handle, 'visible').name('Encendida').onChange(v => { if (v) gizmoOn(L.handle, 'translate'); else if (gizmo.object === L.handle) gizmo.detach(); });
+  f.add({ sel: () => gizmoOn(L.handle, 'translate') }, 'sel').name('Mover esta luz');
+  f.addColor(L, 'color').name('Color').onChange(v => { L.light.color.set(v); L.handle.material.color.set(v); });
+  f.add(L.fire || L.light, 'intensity', 0, L.light.isDirectionalLight ? 8 : 200, 0.1).name('Intensidad');
+  if (L.fire) {
+    f.add(L.fire, 'size', 0.1, 3, 0.01).name('Tamaño de la llama');
+    f.add(L.fire, 'flicker', 0, 1, 0.01).name('Parpadeo de la llama');
+    f.add({ f: () => fireToPalm('R') }, 'f').name('Poner en la palma derecha');
+    f.add({ f: () => fireToPalm('L') }, 'f').name('Poner en la palma izquierda');
+    f.add({ f: () => { scene.attach(fire.handle); say('Fuego suelto: muévelo con su esfera'); } }, 'f').name('Soltar de la mano');
+  }
+  if (L.light.isSpotLight) {
+    f.add(L.light, 'angle', 0.05, Math.PI / 2.5, 0.01).name('Apertura del cono');
+    f.add(L.light, 'penumbra', 0, 1, 0.01).name('Borde suave');
+  }
+  f.add(L.light, 'castShadow').name('Proyecta sombra');
+  f.close();
+}
+const fa = fl.addFolder('Ambiente (relleno uniforme)');
+fa.add(ambient, 'visible').name('Encendida');
+fa.add(ambient, 'intensity', 0, 2, 0.01).name('Intensidad');
+fa.addColor({ c: '#ffffff' }, 'c').name('Color').onChange(v => ambient.color.set(v));
+const fh = fl.addFolder('Hemisférica (cielo / suelo)');
+fh.add(hemi, 'visible').name('Encendida');
+fh.add(hemi, 'intensity', 0, 3, 0.01).name('Intensidad');
+fh.addColor({ c: '#bcd4ff' }, 'c').name('Color cielo').onChange(v => hemi.color.set(v));
+fh.addColor({ c: '#5a4630' }, 'c').name('Color suelo').onChange(v => hemi.groundColor.set(v));
+fa.close(); fh.close();
+
+const fo = gui.addFolder('Oclusión y rebote de luz');
+fo.add(params, 'ao').name('Oclusión ambiental');
+fo.add(params, 'aoIntensity', 0, 1, 0.01).name('Fuerza oclusión').onChange(v => (gtao.blendIntensity = v));
+fo.add(params, 'aoRadius', 0.05, 1.5, 0.01).name('Radio oclusión').onChange(v => gtao.updateGtaoMaterial({ radius: v }));
+fo.add(params, 'aoView').name('Ver solo la oclusión').onChange(v => (gtao.output = v ? GTAOPass.OUTPUT.Denoise : GTAOPass.OUTPUT.Default));
+fo.add(params, 'bounce').name('Rebote de luz');
+fo.add(params, 'bounceI', 0, 5, 0.05).name('Fuerza del rebote');
+
+const fv = gui.addFolder('Material y escena');
+fv.add(params, 'material', Object.keys(materials)).name('Material').onChange(applyMaterial);
+fv.addColor(params, 'color').name('Color del material').onChange(v => Object.values(materials).forEach(mt => mt.color.set(v)));
+fv.add(params, 'gray').name('Ver solo valores (grises)').onChange(v => renderer.domElement.classList.toggle('gray', v));
+fv.add(params, 'floor').name('Suelo').onChange(v => (floor.visible = v));
+fv.addColor(params, 'floorColor').name('Color suelo (tiñe rebote)').onChange(v => floor.material.color.set(v));
+fv.addColor(params, 'bg').name('Fondo').onChange(v => scene.background.set(v));
+fv.add(params, 'model', Object.keys(MODEL_LIST)).name('Modelo extra').onChange(setModel);
+
+fl.close(); fo.close(); fv.close();
+if (innerWidth < 700) gui.close();
+if (innerWidth < 1180) document.querySelector('.help').open = false; // que no tape la barra inferior
+
+// ================= Arranque =================
+Object.values(materials).forEach(mt => mt.color.set(params.color));
+addMannequin().finally(() => {
+  document.getElementById('loader').classList.add('done');
+  if (!seen()) welcome.showModal();
+});
+
+// ================= Fuego: gas caliente simulado como fluido =================
+// Rejilla 3D alrededor de la llama (método "Visual Simulation of Smoke", Fedkiw-Stam-Jensen 2001):
+//  - el calor genera flotación (el gas caliente sube), la combustión expande el gas en la base,
+//  - la proyección de presión hace el fluido incompresible: si algo lo tapa, la presión sube y el gas
+//    rodea el obstáculo y sale por las aberturas (entre pulgar e índice, por el lado del meñique, bajo el pie),
+//  - confinamiento de vorticidad = remolinos/lenguas de la llama, y una capa fría junto a la piel (apagado por pared).
+// Corre en un Worker; las partículas visibles solo se dejan llevar por ese viento y brillan según su temperatura.
+const GX = 32, GY = 48, GZ = 32; // celdas de la rejilla (ancho 0.85·tamaño, alto 1.275·tamaño)
+const WORKER_SRC = `
+const NX=${GX},NY=${GY},NZ=${GZ},N=NX*NY*NZ,SY=NX,SZ=NX*NY;
+let u=new Float32Array(N),v=new Float32Array(N),w=new Float32Array(N),T=new Float32Array(N),p=new Float32Array(N);
+const u0=new Float32Array(N),v0=new Float32Array(N),w0=new Float32Array(N),T0=new Float32Array(N),dv=new Float32Array(N);
+const sol=new Uint8Array(N),src=new Uint8Array(N),su=new Float32Array(N),sv=new Float32Array(N),sw=new Float32Array(N);
+const cx=new Float32Array(N),cy=new Float32Array(N),cz=new Float32Array(N),cm=new Float32Array(N);
+let h=0,ox=0,oy=0,oz=0,init=false,maxV=0;
+function shiftArr(a,di,dj,dk){const b=new Float32Array(N);for(let k=0;k<NZ;k++){const kk=k+dk;if(kk<0||kk>=NZ)continue;for(let j=0;j<NY;j++){const jj=j+dj;if(jj<0||jj>=NY)continue;for(let i=0;i<NX;i++){const ii=i+di;if(ii>=0&&ii<NX)b[i+SY*j+SZ*k]=a[ii+SY*jj+SZ*kk];}}}return b;}
+function smp(a,x,y,z){
+  x=x<0?0:x>NX-1.001?NX-1.001:x; y=y<0?0:y>NY-1.001?NY-1.001:y; z=z<0?0:z>NZ-1.001?NZ-1.001:z;
+  const i=x|0,j=y|0,k=z|0,fx=x-i,fy=y-j,fz=z-k,c=i+SY*j+SZ*k;
+  const a0=a[c]+(a[c+1]-a[c])*fx,a1=a[c+SY]+(a[c+SY+1]-a[c+SY])*fx,a2=a[c+SZ]+(a[c+SZ+1]-a[c+SZ])*fx,a3=a[c+SY+SZ]+(a[c+SY+SZ+1]-a[c+SY+SZ])*fx;
+  const b0=a0+(a1-a0)*fy,b1=a2+(a3-a2)*fy; return b0+(b1-b0)*fz;
+}
+const clampV=x=>x>3?3:x<-3?-3:x;
+function simStep(dt,s,eps,E){
+  const B=3, decay=Math.exp(-2.4/Math.sqrt(s)*dt), ih=1/(2*h);
+  for(let c=0;c<N;c++){ if(src[c]) T[c]=1; if(!sol[c]) v[c]+=B*T[c]*dt; }
+  // confinamiento de vorticidad
+  for(let k=1;k<NZ-1;k++)for(let j=1;j<NY-1;j++)for(let i=1;i<NX-1;i++){const c=i+SY*j+SZ*k;
+    const X=((w[c+SY]-w[c-SY])-(v[c+SZ]-v[c-SZ]))*ih, Y=((u[c+SZ]-u[c-SZ])-(w[c+1]-w[c-1]))*ih, Z=((v[c+1]-v[c-1])-(u[c+SY]-u[c-SY]))*ih;
+    cx[c]=X;cy[c]=Y;cz[c]=Z;cm[c]=Math.sqrt(X*X+Y*Y+Z*Z);}
+  for(let k=2;k<NZ-2;k++)for(let j=2;j<NY-2;j++)for(let i=2;i<NX-2;i++){const c=i+SY*j+SZ*k; if(sol[c])continue;
+    let gx=cm[c+1]-cm[c-1],gy=cm[c+SY]-cm[c-SY],gz=cm[c+SZ]-cm[c-SZ]; const l=Math.sqrt(gx*gx+gy*gy+gz*gz)+1e-6; gx/=l;gy/=l;gz/=l;
+    const f=eps*h*dt; u[c]+=f*(gy*cz[c]-gz*cy[c]); v[c]+=f*(gz*cx[c]-gx*cz[c]); w[c]+=f*(gx*cy[c]-gy*cx[c]);}
+  // advección semi-lagrangiana
+  u0.set(u);v0.set(v);w0.set(w);T0.set(T);
+  const k2=dt/h;
+  for(let k=0;k<NZ;k++)for(let j=0;j<NY;j++)for(let i=0;i<NX;i++){const c=i+SY*j+SZ*k;
+    if(sol[c]){u[c]=su[c];v[c]=sv[c];w[c]=sw[c];T[c]=0;continue;}
+    const x=i-u0[c]*k2,y=j-v0[c]*k2,z=k-w0[c]*k2;
+    u[c]=smp(u0,x,y,z);v[c]=smp(v0,x,y,z);w[c]=smp(w0,x,y,z);T[c]=smp(T0,x,y,z)*decay;
+    // capa de apagado: junto a una superficie fría la llama se enfría
+    if(i>0&&i<NX-1&&j>0&&j<NY-1&&k>0&&k<NZ-1&&(sol[c+1]|sol[c-1]|sol[c+SY]|sol[c-SY]|sol[c+SZ]|sol[c-SZ])) T[c]*=0.96;}
+  // proyección de presión (incompresible + expansión en la base)
+  for(let k=0;k<NZ;k++)for(let j=0;j<NY;j++)for(let i=0;i<NX;i++){const c=i+SY*j+SZ*k; if(sol[c]){dv[c]=0;continue;}
+    const uR=i<NX-1?(sol[c+1]?su[c+1]:u[c+1]):u[c], uL=i>0?(sol[c-1]?su[c-1]:u[c-1]):u[c];
+    const vU=j<NY-1?(sol[c+SY]?sv[c+SY]:v[c+SY]):v[c], vD=j>0?(sol[c-SY]?sv[c-SY]:v[c-SY]):v[c];
+    const wF=k<NZ-1?(sol[c+SZ]?sw[c+SZ]:w[c+SZ]):w[c], wB=k>0?(sol[c-SZ]?sw[c-SZ]:w[c-SZ]):w[c];
+    dv[c]=(uR-uL+vU-vD+wF-wB)*ih-(src[c]?E:0);}
+  const h2=h*h;
+  for(let it=0;it<14;it++)for(let par=0;par<2;par++)for(let k=0;k<NZ;k++)for(let j=0;j<NY;j++)for(let i=(j+k+par)&1;i<NX;i+=2){const c=i+SY*j+SZ*k; if(sol[c])continue;
+    let sum=0,cnt=0;
+    if(i>0){if(!sol[c-1]){sum+=p[c-1];cnt++}}else cnt++;  if(i<NX-1){if(!sol[c+1]){sum+=p[c+1];cnt++}}else cnt++;
+    if(j>0){if(!sol[c-SY]){sum+=p[c-SY];cnt++}}else cnt++; if(j<NY-1){if(!sol[c+SY]){sum+=p[c+SY];cnt++}}else cnt++;
+    if(k>0){if(!sol[c-SZ]){sum+=p[c-SZ];cnt++}}else cnt++; if(k<NZ-1){if(!sol[c+SZ]){sum+=p[c+SZ];cnt++}}else cnt++;
+    if(cnt)p[c]+=1.7*((sum-h2*dv[c])/cnt-p[c]);}
+  let mv=0;
+  for(let k=0;k<NZ;k++)for(let j=0;j<NY;j++)for(let i=0;i<NX;i++){const c=i+SY*j+SZ*k; if(sol[c])continue; const pc=p[c];
+    const pR=i<NX-1?(sol[c+1]?pc:p[c+1]):0, pL=i>0?(sol[c-1]?pc:p[c-1]):0;
+    const pU=j<NY-1?(sol[c+SY]?pc:p[c+SY]):0, pD=j>0?(sol[c-SY]?pc:p[c-SY]):0;
+    const pF=k<NZ-1?(sol[c+SZ]?pc:p[c+SZ]):0, pB=k>0?(sol[c-SZ]?pc:p[c-SZ]):0;
+    u[c]-=(pR-pL)*ih; v[c]-=(pU-pD)*ih; w[c]-=(pF-pB)*ih;
+    const m=Math.abs(u[c])+Math.abs(v[c])+Math.abs(w[c]); if(m>mv)mv=m;}
+  maxV=mv;
+}
+onmessage=e=>{
+  const m=e.data, s=m.size, hn=0.85*s/NX;
+  if(Math.abs(hn-h)>hn*0.02){h=hn;for(const a of [u,v,w,T,p])a.fill(0);init=false;}
+  const gi=Math.round(m.ex/h-NX/2), gj=Math.round(m.ey/h-NY*0.2), gk=Math.round(m.ez/h-NZ/2);
+  if(init&&(gi!==ox||gj!==oy||gk!==oz)){const a=gi-ox,b=gj-oy,c=gk-oz;u=shiftArr(u,a,b,c);v=shiftArr(v,a,b,c);w=shiftArr(w,a,b,c);T=shiftArr(T,a,b,c);p=shiftArr(p,a,b,c);}
+  ox=gi;oy=gj;oz=gk;init=true;
+  // obstáculos: suelo + cápsulas de los huesos (con su velocidad, así un pie que baja empuja el gas)
+  sol.fill(0);su.fill(0);sv.fill(0);sw.fill(0);
+  if(m.floorY!==null){const jf=Math.min(NY,Math.ceil(m.floorY/h-oy));for(let k=0;k<NZ;k++)for(let j=0;j<jf;j++)for(let i=0;i<NX;i++)sol[i+SY*j+SZ*k]=1;}
+  const C=m.caps,cdt=Math.max(m.capDt,1e-3);
+  for(let q=0;q<C.length;q+=13){
+    const ax=C[q],ay=C[q+1],az=C[q+2],bx=C[q+3],by=C[q+4],bz=C[q+5],r=C[q+6];
+    const abx=bx-ax,aby=by-ay,abz=bz-az,ab2=abx*abx+aby*aby+abz*abz||1e-9;
+    const vax=(ax-C[q+7])/cdt,vay=(ay-C[q+8])/cdt,vaz=(az-C[q+9])/cdt,vbx=(bx-C[q+10])/cdt,vby=(by-C[q+11])/cdt,vbz=(bz-C[q+12])/cdt;
+    const i0=Math.max(0,Math.floor((Math.min(ax,bx)-r)/h-ox)),i1=Math.min(NX-1,Math.ceil((Math.max(ax,bx)+r)/h-ox));
+    const j0=Math.max(0,Math.floor((Math.min(ay,by)-r)/h-oy)),j1=Math.min(NY-1,Math.ceil((Math.max(ay,by)+r)/h-oy));
+    const k0=Math.max(0,Math.floor((Math.min(az,bz)-r)/h-oz)),k1=Math.min(NZ-1,Math.ceil((Math.max(az,bz)+r)/h-oz));
+    for(let k=k0;k<=k1;k++)for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){
+      const px=(ox+i)*h,py=(oy+j)*h,pz=(oz+k)*h;
+      let t=((px-ax)*abx+(py-ay)*aby+(pz-az)*abz)/ab2; t=t<0?0:t>1?1:t;
+      const dx=px-ax-abx*t,dy=py-ay-aby*t,dz=pz-az-abz*t;
+      if(dx*dx+dy*dy+dz*dz<r*r){const c=i+SY*j+SZ*k;sol[c]=1;su[c]=clampV(vax+(vbx-vax)*t);sv[c]=clampV(vay+(vby-vay)*t);sw[c]=clampV(vaz+(vbz-vaz)*t);}}
+  }
+  // fuente: esfera en la base de la llama
+  const ei=m.ex/h-ox,ej=m.ey/h-oy,ek=m.ez/h-oz,rs=Math.max(2,0.08*s/h);
+  src.fill(0); let blocked=0,total=0,srcAll=0,srcOpen=0;
+  for(let k=Math.max(0,Math.floor(ek-2.5*rs));k<=Math.min(NZ-1,Math.ceil(ek+2.5*rs));k++)
+  for(let j=Math.max(0,Math.floor(ej-2.5*rs));j<=Math.min(NY-1,Math.ceil(ej+2.5*rs));j++)
+  for(let i=Math.max(0,Math.floor(ei-2.5*rs));i<=Math.min(NX-1,Math.ceil(ei+2.5*rs));i++){
+    const d2=(i-ei)**2+(j-ej)**2+(k-ek)**2,c=i+SY*j+SZ*k;
+    if(d2<6.25*rs*rs){total++;if(sol[c])blocked++;}
+    if(d2<rs*rs){srcAll++;if(!sol[c]){src[c]=1;srcOpen++;}}}
+  // el combustible genera el mismo gas aunque parte de la base esté tapada: sale más rápido por lo que quede libre
+  const sub=Math.min(3,Math.max(1,Math.ceil(maxV*m.dt/(1.5*h)))),E=1.5/(rs*h)*Math.min(6,srcAll/Math.max(1,srcOpen));
+  for(let n=0;n<sub;n++)simStep(m.dt/sub,s,m.eps,E);
+  // centro de calor (para colocar la luz)
+  let sx=0,sy=0,sz=0,sw_=0;
+  for(let k=0;k<NZ;k++)for(let j=0;j<NY;j++)for(let i=0;i<NX;i++){const t=T[i+SY*j+SZ*k];if(t>0.1){const q=t*t;sx+=i*q;sy+=j*q;sz+=k*q;sw_+=q;}}
+  const out={u:u.slice(),v:v.slice(),w:w.slice(),T:T.slice(),ox,oy,oz,h,smother:total?blocked/total:0,
+    cen:sw_>0?[(ox+sx/sw_)*h,(oy+sy/sw_)*h,(oz+sz/sw_)*h]:null};
+  postMessage(out,[out.u.buffer,out.v.buffer,out.w.buffer,out.T.buffer]);
+};`;
+let fireWorker = null, field = null, busy = false, lastSendT = 0;
+try {
+  fireWorker = new Worker(URL.createObjectURL(new Blob([WORKER_SRC], { type: 'text/javascript' })));
+  fireWorker.onmessage = e => { field = e.data; busy = false; };
+  fireWorker.onerror = e => { console.error(e); say('La simulación del fuego falló en este navegador', 4000); fireWorker = null; };
+} catch (e) { console.error(e); }
+function smp(a, x, y, z) { // mismo muestreo trilineal que el worker
+  x = x < 0 ? 0 : x > GX - 1.001 ? GX - 1.001 : x; y = y < 0 ? 0 : y > GY - 1.001 ? GY - 1.001 : y; z = z < 0 ? 0 : z > GZ - 1.001 ? GZ - 1.001 : z;
+  const SY = GX, SZ = GX * GY, i = x | 0, j = y | 0, k = z | 0, fx = x - i, fy = y - j, fz = z - k, c = i + SY * j + SZ * k;
+  const a0 = a[c] + (a[c + 1] - a[c]) * fx, a1 = a[c + SY] + (a[c + SY + 1] - a[c + SY]) * fx, a2 = a[c + SZ] + (a[c + SZ + 1] - a[c + SZ]) * fx, a3 = a[c + SY + SZ] + (a[c + SY + SZ + 1] - a[c + SY + SZ]) * fx;
+  const b0 = a0 + (a1 - a0) * fy, b1 = a2 + (a3 - a2) * fy;
+  return b0 + (b1 - b0) * fz;
+}
+
+const FIRE_N = 3000;
+const fpos = new Float32Array(FIRE_N * 3), fage = new Float32Array(FIRE_N), flife = new Float32Array(FIRE_N), fheat = new Float32Array(FIRE_N), frnd = new Float32Array(FIRE_N);
+for (let i = 0; i < FIRE_N; i++) { fage[i] = 1; fheat[i] = 1; flife[i] = 1; frnd[i] = 0.6 + Math.random() * 0.8; fpos[i * 3 + 1] = -100; }
+const fireGeo = new THREE.BufferGeometry();
+fireGeo.setAttribute('position', new THREE.BufferAttribute(fpos, 3));
+fireGeo.setAttribute('aAge', new THREE.BufferAttribute(fheat, 1)); // 0 = caliente (blanco-amarillo), 1 = frío (invisible)
+fireGeo.setAttribute('aRnd', new THREE.BufferAttribute(frnd, 1));
+const fireMat = new THREE.ShaderMaterial({
+  uniforms: { uSize: { value: 0.14 }, uScale: { value: 1 } },
+  vertexShader: `attribute float aAge; attribute float aRnd; uniform float uSize; uniform float uScale; varying float vAge;
+    void main() {
+      vAge = aAge;
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      gl_Position = projectionMatrix * mv;
+      gl_PointSize = uSize * aRnd * (1.0 - 0.6 * aAge) * uScale / -mv.z;
+    }`,
+  fragmentShader: `varying float vAge;
+    void main() {
+      float d = length(gl_PointCoord - 0.5) * 2.0;
+      if (d > 1.0) discard;
+      vec3 c = mix(vec3(1.0, 0.85, 0.5), vec3(1.0, 0.45, 0.1), smoothstep(0.0, 0.3, vAge)); // núcleo amarillo -> naranja
+      c = mix(c, vec3(0.6, 0.12, 0.03), smoothstep(0.35, 0.85, vAge));                         // -> rojo oscuro en las puntas
+      gl_FragColor = vec4(c, (1.0 - d * d) * pow(1.0 - vAge, 1.2) * 0.2);
+    }`,
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, // depthTest activo: los dedos tapan la llama
+});
+const firePts = new THREE.Points(fireGeo, fireMat);
+firePts.frustumCulled = false;
+scene.add(firePts);
+const setFireScale = () => (fireMat.uniforms.uScale.value = renderer.domElement.height / (2 * Math.tan(rad(camera.fov / 2))));
+setFireScale();
+
+let smother = 0; // 0..1: cuánto está tapada la llama (atenúa su luz)
+const _e = new V3(), _a = new V3(), _b = new V3(), _cp = new V3(), _seg = new THREE.Line3();
+function stepFire(dt, t) {
+  firePts.visible = fire.handle.visible;
+  if (!firePts.visible) return;
+  const s = fire.fire.size;
+  fire.handle.getWorldPosition(_e);
+  // cápsulas de los huesos cerca de la rejilla: [ax, ay, az, abx, aby, abz, |ab|², r] para las partículas,
+  // y [a, b, r, a_anterior, b_anterior] para el worker (de ahí saca la velocidad con que empujan el gas)
+  const caps = [], send = [], reach = 1.1 * s;
+  for (const r of subjects) for (const c of r.userData.caps || []) {
+    c.bone.getWorldPosition(_a); c.child.getWorldPosition(_b);
+    const near = _seg.set(_a, _b).closestPointToPoint(_e, true, _cp).distanceTo(_e) < reach + c.r;
+    if (near) {
+      send.push(_a.x, _a.y, _a.z, _b.x, _b.y, _b.z, c.r, ...(c.pa || [_a.x, _a.y, _a.z]), ...(c.pb || [_b.x, _b.y, _b.z]));
+      caps.push([_a.x, _a.y, _a.z, _b.x - _a.x, _b.y - _a.y, _b.z - _a.z, _b.distanceToSquared(_a) || 1e-9, c.r]);
+    }
+    if (!busy) { c.pa = _a.toArray(); c.pb = _b.toArray(); }
+  }
+  if (fireWorker && !busy) {
+    busy = true;
+    fireWorker.postMessage({ ex: _e.x, ey: _e.y, ez: _e.z, size: s, eps: 3 + 8 * fire.fire.flicker, dt: Math.min(t - lastSendT, 1 / 20) || 1 / 60,
+      capDt: t - lastSendT, floorY: floor.visible ? 0 : null, caps: new Float32Array(send) });
+    lastSendT = t;
+  }
+  if (!field) return;
+  // partículas: viajan con el viento de la rejilla y brillan según la temperatura del gas donde están
+  const { u, v, w, T, ox, oy, oz, h } = field, rs = Math.max(2 * h, 0.06 * s), jit = 0.15 * Math.sqrt(s);
+  for (let i = 0; i < FIRE_N; i++) {
+    const k = i * 3;
+    let x = fpos[k], y = fpos[k + 1], z = fpos[k + 2];
+    let gx = x / h - ox, gy = y / h - oy, gz = z / h - oz;
+    const out = gx < 0 || gy < 0 || gz < 0 || gx > GX - 1 || gy > GY - 1 || gz > GZ - 1;
+    const heat = out ? 0 : smp(T, gx, gy, gz);
+    fage[i] += dt / flife[i];
+    if (fage[i] >= 1 || out || (heat < 0.04 && fage[i] > 0.15)) { // renace dentro de la zona de combustión
+      const r = rs * Math.cbrt(Math.random()), th = Math.random() * 6.283, ph = Math.acos(2 * Math.random() - 1);
+      fpos[k] = _e.x + r * Math.sin(ph) * Math.cos(th); fpos[k + 1] = _e.y + r * Math.cos(ph); fpos[k + 2] = _e.z + r * Math.sin(ph) * Math.sin(th);
+      fage[i] = 0; flife[i] = (1.2 + Math.random() * 1.3) * Math.sqrt(s); fheat[i] = 1;
+      continue;
+    }
+    x += (smp(u, gx, gy, gz) + (Math.random() - 0.5) * jit) * dt;
+    y += (smp(v, gx, gy, gz) + (Math.random() - 0.5) * jit) * dt;
+    z += (smp(w, gx, gy, gz) + (Math.random() - 0.5) * jit) * dt;
+    for (const c of caps) { // nunca dentro de la piel
+      let q = ((x - c[0]) * c[3] + (y - c[1]) * c[4] + (z - c[2]) * c[5]) / c[6];
+      q = q < 0 ? 0 : q > 1 ? 1 : q;
+      const dx = x - c[0] - c[3] * q, dy = y - c[1] - c[4] * q, dz = z - c[2] - c[5] * q, d2 = dx * dx + dy * dy + dz * dz, r = c[7];
+      if (d2 >= r * r) continue;
+      const d = Math.sqrt(d2) || 1e-6, f = (r - d) / d;
+      x += dx * f; y += dy * f; z += dz * f;
+    }
+    if (floor.visible && y < 0.002) y = 0.002;
+    fpos[k] = x; fpos[k + 1] = y; fpos[k + 2] = z;
+    fheat[i] = 1 - Math.min(1, heat * 1.2);
+  }
+  fireGeo.attributes.position.needsUpdate = true;
+  fireGeo.attributes.aAge.needsUpdate = true;
+  fireMat.uniforms.uSize.value = 0.08 * s;
+  smother += (field.smother - smother) * Math.min(1, dt * 4);
+  // luz: en el centro de calor del gas (si la llama se escapa de lado, la luz se va con ella); tapada = más tenue
+  const n = 0.5 * Math.sin(t * 11) + 0.3 * Math.sin(t * 23 + 1.3) + 0.2 * (Math.random() * 2 - 1);
+  fire.light.intensity = fire.fire.intensity * s * (1 + fire.fire.flicker * n) * (1 - 0.6 * smother);
+  if (field.cen) _a.fromArray(field.cen); else _a.copy(_e).y += 0.25 * s;
+  fire.light.position.lerp(fire.handle.worldToLocal(_a), 0.3);
+}
+
+// Pone el fuego en el centro de la palma del personaje seleccionado y lo engancha a la muñeca
+function fireToPalm(S) {
+  const r = needSel();
+  if (!r?.userData.caps) return r && say('Elige un maniquí o una mano');
+  if (r.userData.kind === 'hand' && S === 'L') return say('La mano grande es una mano derecha');
+  const J = r.userData.joints, s = S === 'L' ? 1 : -1;
+  r.updateMatrixWorld(true);
+  const w = J['wrist_' + S].getWorldPosition(new V3()), m = J[S + '_middle_1'].getWorldPosition(new V3());
+  const u = m.clone().sub(w), across = J[S + '_index_1'].getWorldPosition(new V3()).sub(J[S + '_pinky_1'].getWorldPosition(new V3()));
+  const palmN = new V3().crossVectors(u, across).normalize().multiplyScalar(s); // normal hacia el lado de la palma
+  scene.attach(fire.handle);
+  // hacia los nudillos (72 %): ahí aterrizan las yemas al cerrar el puño, así los dedos la encierran
+  fire.handle.position.copy(w.lerp(m, 0.72).addScaledVector(palmN, u.length() * 0.15));
+  J['wrist_' + S].attach(fire.handle);
+  fire.handle.visible = true;
+  fire.fire.size = +(0.35 * u.length() / 0.09).toFixed(2); // tamaño a escala de la mano
+  gui.controllersRecursive().forEach(c => c.updateDisplay());
+  say('Fuego en la palma: ahora cierra la mano (Puño) y mira cómo escapa');
+}
+
+// ================= Bucle =================
+function updateBounceAndAim() {
+  const box = subjectsBox();
+  if (!box.isEmpty()) box.getCenter(aim.position);
+  if (!params.bounce) { probe.intensity = 0; return; }
+  const hidden = [...subjects, ...handles, gizmo, firePts];
+  const vis = hidden.map(o => o.visible);
+  hidden.forEach(o => (o.visible = false));
+  probe.intensity = 0; // no contar el rebote anterior
+  cubeCam.position.copy(aim.position);
+  cubeCam.update(renderer, scene);
+  hidden.forEach((o, i) => (o.visible = vis[i]));
+  probe.sh.copy(LightProbeGenerator.fromCubeRenderTarget(renderer, cubeRT).sh);
+  probe.intensity = params.bounceI;
+}
+let frame = 0;
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 1 / 30);
+  if (frame++ % 15 === 0) updateBounceAndAim();
+  stepFire(dt, clock.elapsedTime);
+  updateChip();
+  if (camAnim) {
+    camera.position.lerp(camAnim.pos, 0.12);
+    orbit.target.lerp(camAnim.target, 0.12);
+    if (camera.position.distanceTo(camAnim.pos) < 0.01) camAnim = null;
+  }
+  orbit.update();
+  if (params.ao) composer.render(); else renderer.render(scene, camera);
+});
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  composer.setSize(innerWidth, innerHeight);
+  setFireScale();
+});
+</script>
+</body>
+</html>

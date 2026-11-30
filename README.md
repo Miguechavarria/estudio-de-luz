@@ -1,0 +1,28 @@
+# Estudio de Luz
+
+Herramienta **gratuita** para ilustradores que saben la teoría de luz y sombra pero les cuesta *imaginar* el punto de luz y cómo afecta a las formas.
+
+**Úsala aquí:** https://Miguechavarria.github.io/estudio-de-luz/
+
+## Qué hace
+
+- **Maniquíes 3D articulados**: todos los que quieras, con manos de 3 falanges por dedo. Haz clic en cualquier parte y gírala.
+- **Poses**: 12 poses dinámicas, 7 formas de mano y **pose desde una foto** (la detección corre en tu navegador; la foto no se sube a ningún lado).
+- **Luces que mueves con el ratón**: sol, foco, bombilla, contraluz, ambiente, hemisférica y **fuego**.
+- **Fuego simulado como gas real**: sube por flotación, rodea los dedos y escapa por los huecos al cerrar la mano, y se aplasta bajo un pie.
+- **Para estudiar**: material *toon* de 2 o 3 tonos (ves exactamente dónde cae la línea de sombra), vista en grises, oclusión ambiental y rebote de luz.
+- Esquemas clásicos (Rembrandt, split, mariposa, contraluz, tres puntos…) y cámaras predefinidas (frontal, laterales, superior, trasera, 3/4).
+
+## Usarla sin internet
+
+Es un solo archivo, `index.html`. Necesita internet la primera vez para descargar three.js, los modelos y el detector de poses desde CDNs públicos.
+
+## Créditos
+
+- [three.js](https://threejs.org) (MIT), modelos de ejemplo de three.js: maniquí **Xbot** (Mixamo) y cabeza de **Lee Perry-Smith** ([CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)).
+- [MediaPipe Pose Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker) (Apache 2.0).
+- Fuego basado en *Visual Simulation of Smoke* (Fedkiw, Stam y Jensen, SIGGRAPH 2001).
+
+## Licencia
+
+Código bajo licencia MIT: úsalo, cópialo y modifícalo libremente.
