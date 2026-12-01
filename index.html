@@ -155,7 +155,7 @@
     </ol>
     <footer>
       <small>Gratis y de código abierto · <a id="repoLink" href="https://github.com/Miguechavarria/estudio-de-luz" target="_blank" rel="noopener">GitHub</a><br>
-        Maniquí Xbot (Mixamo, vía three.js) · Cabeza de Lee Perry-Smith (CC BY 3.0) · three.js · MediaPipe</small>
+        Maniquí Xbot (Mixamo, vía three.js) · Cuerpos anatómicos de Quaternius (CC0) · Cabeza de Lee Perry-Smith (CC BY 3.0) · three.js · MediaPipe</small>
       <button class="primary" id="startBtn" autofocus>Empezar</button>
     </footer>
   </div>
@@ -183,7 +183,7 @@
   <button data-tool="move" title="Clic en un personaje para moverlo (tecla 2)"><svg class="ico" viewBox="0 0 24 24"><path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3"/></svg>Mover<kbd>2</kbd></button>
   <button data-tool="turn" title="Clic en un personaje para girarlo entero (tecla 3)"><svg class="ico" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="9" ry="4"/><path d="M12 3v18"/></svg>Girar<kbd>3</kbd></button>
   <span class="sep"></span>
-  <button class="add" id="addMan" title="Añadir un maniquí articulado"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="4.5" r="2.5"/><path d="M12 8v7M7 11h10M9 22l3-7 3 7"/></svg>Maniquí</button>
+  <button class="add" id="addMan" title="Añadir una figura articulada (el cuerpo elegido en Ajustes › Modelos 3D)"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="4.5" r="2.5"/><path d="M12 8v7M7 11h10M9 22l3-7 3 7"/></svg>Figura</button>
   <button class="add" id="addHand" title="Añadir una mano grande articulada"><svg class="ico" viewBox="0 0 24 24"><path d="M8 13V5a1.5 1.5 0 0 1 3 0v6m0-1V4a1.5 1.5 0 0 1 3 0v7m0-1V5.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-1a6 6 0 0 1-5-3l-2-4a1.5 1.5 0 0 1 2.6-1.5L8 15"/></svg>Mano</button>
   <button class="add" id="addPhoto" title="Sube una foto y el maniquí seleccionado (o uno nuevo) copia la pose"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="14" rx="2"/><circle cx="12" cy="13" r="3.5"/><path d="M8 6l2-3h4l2 3"/></svg>Pose desde foto</button>
   <input type="file" id="photo" accept="image/*" hidden>
@@ -313,23 +313,22 @@ fire.light.shadow.camera.near = 0.01; // la llama puede estar a centímetros de 
 fire.handle.geometry = new THREE.SphereGeometry(0.03, 12, 8); // la llama de partículas es lo visible; esto es solo el agarre
 Object.assign(fire.handle.material, { transparent: true, opacity: 0.4 });
 const ambient = new THREE.AmbientLight('#ffffff', 0.1);
-const hemi = new THREE.HemisphereLight('#bcd4ff', '#5a4630', 0.8);
+const hemi = new THREE.HemisphereLight('#bcd4ff', '#5a4630', 0); // apagada: súbela en Luces › Relleno
 scene.add(ambient, hemi);
 for (const n of ['Focal (spot)', 'Puntual (bombilla)', 'Contraluz (rim)', 'Fuego (fogata / antorcha)']) lights[n].handle.visible = false;
-hemi.visible = false;
 
 // ================= Personajes =================
 const subjects = []; // grupos raíz con userData.isCharacter
 let selChar = null;
 const loader = new GLTFLoader();
 const gltfCache = {};
-const loadGLTF = file => (gltfCache[file] ??= new Promise((ok, fail) => loader.load(MODELS_URL + file, ok, undefined, fail)));
+const loadGLTF = file => (gltfCache[file] ??= new Promise((ok, fail) => loader.load((file.startsWith('assets/') ? '' : MODELS_URL) + file, ok, undefined, fail)));
 
 const charCount = {};
-function newRoot(kind) {
+function newRoot(kind, name = { mannequin: 'Maniquí', hand: 'Mano' }[kind]) {
   const root = new THREE.Group();
-  const n = (charCount[kind] = (charCount[kind] || 0) + 1);
-  root.userData = { isCharacter: true, kind, joints: {}, label: { mannequin: 'Maniquí ' + n, hand: 'Mano ' + n, static: 'Modelo' }[kind] };
+  const n = (charCount[name] = (charCount[name] || 0) + 1);
+  root.userData = { isCharacter: true, kind, joints: {}, label: kind === 'static' ? 'Modelo' : name + ' ' + n };
   scene.add(root);
   subjects.push(root);
   return root;
@@ -360,33 +359,90 @@ function setJ(root, name, [x, y, z]) {
 }
 function setJQ(root, name, d) {
   const b = root.userData.joints[name];
-  if (!b) return;
-  const { L0, P0 } = b.userData;
-  b.quaternion.copy(P0).invert().multiply(d).multiply(P0).multiply(L0);
+  if (b) rotBone(b, d);
 }
+const rotBone = (b, d) => b.quaternion.copy(b.userData.P0).invert().multiply(d).multiply(b.userData.P0).multiply(b.userData.L0);
+// gira el hueso lo mínimo para que el tramo hueso -> child apunte en la dirección dir (ejes del mundo)
+function aimDir(bone, child, dir) {
+  bone.parent.updateMatrixWorld(true); bone.updateMatrixWorld(true);
+  const cur = child.getWorldPosition(new V3()).sub(bone.getWorldPosition(new V3())).normalize();
+  const w = new Q().setFromUnitVectors(cur, dir.clone().normalize()).multiply(bone.getWorldQuaternion(new Q()));
+  bone.quaternion.copy(bone.parent.getWorldQuaternion(new Q()).invert().multiply(w));
+  bone.updateMatrixWorld(true);
+}
+// inversa de rotBone: el giro del hueso respecto al reposo, en ejes del personaje
+const boneDelta = b => b.userData.P0.clone().multiply(b.quaternion).multiply(b.userData.L0.clone().invert()).multiply(b.userData.P0.clone().invert());
 
-async function makeXbot(kind) {
+// Cuerpos. Todos usan el esqueleto Mixamo, así poses, manos, foto y fuego valen para cualquiera.
+// p: proporciones sobre el Xbot. pos = estira la distancia del hueso a su padre, s = escala el hueso (y lo que cuelga de él).
+// shortcut: proporciones aproximadas (canon ~7,5 cabezas adulto, ~6 niño), no un modelo esculpido de cada cuerpo.
+const FIGURES = {
+  'Maniquí · hombre': { file: 'Xbot.glb' },
+  'Maniquí · mujer': { file: 'Xbot.glb', h: 1.68, p: { UpLeg: { pos: 1.25 }, Arm: { pos: 0.75 }, Hand: { s: 0.9 }, Neck: { pos: 1.1 } } }, // cadera ancha, hombros estrechos
+  'Maniquí · niño': { file: 'Xbot.glb', h: 1.2, p: { Head: { s: 1.3 }, Arm: { pos: 0.8 }, Leg: { pos: 0.92 }, Foot: { pos: 0.92 } } }, // cabeza grande, piernas cortas
+  // Quaternius "Universal Base Characters" (CC0), esqueleto renombrado a Mixamo y sin texturas
+  'Anatómico · hombre': { file: 'assets/anatomico-hombre.glb', h: 1.8 },
+  'Anatómico · mujer': { file: 'assets/anatomico-mujer.glb', h: 1.7 },
+};
+
+async function makeFigure(kind, name = 'Maniquí · hombre') {
+  const fig = FIGURES[name];
   let gltf;
-  try { say('Cargando maniquí…', 0); gltf = await loadGLTF('Xbot.glb'); say(''); }
-  catch { say('No se pudo cargar el maniquí (¿sin internet?)', 4000); return null; }
+  try { say('Cargando ' + name + '…', 0); gltf = await loadGLTF(fig.file); say(''); }
+  catch { say('No se pudo cargar el modelo (¿sin internet?)', 4000); return null; }
   const model = cloneSkinned(gltf.scene);
-  const root = newRoot(kind);
+  const root = newRoot(kind, kind === 'mannequin' ? name : undefined);
+  root.userData.figure = name;
   root.add(model);
+  for (const [k, v] of Object.entries(fig.p || {})) model.traverse(o => {
+    if (!o.isBone || !new RegExp(`mixamorig(Left|Right)?${k}$`).test(o.name)) return;
+    if (v.pos) o.position.multiplyScalar(v.pos);
+    if (v.s) o.scale.setScalar(v.s);
+  });
+  if (fig.h) { // misma escala para todos los cuerpos: medir con la malla ya deformada
+    root.updateMatrixWorld(true);
+    model.traverse(o => o.isSkinnedMesh && o.skeleton.update());
+    const b = new THREE.Box3().setFromObject(model, true);
+    model.scale.multiplyScalar(fig.h / (b.max.y - b.min.y));
+  }
   const ud = root.userData;
   ud.allBones = []; ud.bones = [];
   model.traverse(o => {
     if (o.isBone) { ud.allBones.push(o); if (o.children.some(c => c.isBone) && !/Eye/.test(o.name)) ud.bones.push(o); }
     if (o.isSkinnedMesh) o.frustumCulled = false; // la caja de la pose original no sirve al posar
   });
-  for (const k in MAP) ud.joints[k] = model.getObjectByName('mixamorig' + MAP[k]);
+  ud.byName = Object.fromEntries(ud.allBones.map(b => [b.name, b]));
+  for (const k in MAP) ud.joints[k] = ud.byName['mixamorig' + MAP[k]];
+  const J = ud.joints;
+  root.updateMatrixWorld(true);
+  for (const [S, x] of [['L', 1], ['R', -1]]) { // no todos vienen en pose T: estirar los brazos en T para partir igual
+    aimDir(J['shoulder_' + S], J['elbow_' + S], new V3(x, 0, 0));
+    aimDir(J['elbow_' + S], J['wrist_' + S], new V3(x, 0, 0));
+  }
   captureRest(root);
   setJ(root, 'shoulder_L', [0, 0, -90]); setJ(root, 'shoulder_R', [0, 0, 90]); // de pose en T a brazos abajo
   captureRest(root);
   return root;
 }
 
-async function addMannequin() {
-  const root = await makeXbot('mannequin');
+// cambia el cuerpo del personaje seleccionado conservando sitio y pose (para comparar proporciones)
+async function setFigure(name) {
+  const old = selChar?.userData.kind === 'mannequin' ? selChar : null;
+  if (!old) return addMannequin(name);
+  if (old.userData.figure === name) return;
+  const root = await makeFigure('mannequin', name);
+  if (!root) return;
+  root.position.copy(old.position); root.quaternion.copy(old.quaternion);
+  for (const b of old.userData.allBones) { const nb = root.userData.byName[b.name]; if (nb) rotBone(nb, boneDelta(b)); }
+  ground(root, Math.max(0, new THREE.Box3().setFromObject(old, true).min.y)); // si saltaba, sigue en el aire
+  removeChar(old);
+  computeCaps(root);
+  applyMaterial();
+  select(root);
+}
+
+async function addMannequin(name = params.figure) {
+  const root = await makeFigure('mannequin', name);
   if (!root) return;
   const n = subjects.filter(o => o.userData.kind === 'mannequin').length - 1;
   root.position.set(((n % 3) - (n % 3 === 2 ? 3 : 0)) * 1.1, 0, -Math.floor(n / 3) * 1.3); // 0, +1.1, -1.1 por fila
@@ -409,10 +465,11 @@ function computeCaps(root) {
     if (!o.isSkinnedMesh) return;
     o.skeleton.update();
     const si = o.geometry.attributes.skinIndex, sw = o.geometry.attributes.skinWeight;
+    const get = (a, i, k) => a[['getX', 'getY', 'getZ', 'getW'][k]](i); // vale también para atributos intercalados (Soldier)
     for (let i = 0; i < si.count; i += 3) { // 1 de cada 3 vértices basta para el promedio
       let best = 0;
-      for (let k = 1; k < 4; k++) if (sw.getComponent(i, k) > sw.getComponent(i, best)) best = k;
-      const b = o.skeleton.bones[si.getComponent(i, best)], L = segs.get(b);
+      for (let k = 1; k < 4; k++) if (get(sw, i, k) > get(sw, i, best)) best = k;
+      const b = o.skeleton.bones[get(si, i, best)], L = segs.get(b);
       if (!L) continue;
       o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld);
       sum.set(b, (sum.get(b) || 0) + L.closestPointToPoint(v, true, cp).distanceTo(v));
@@ -464,14 +521,7 @@ function poseFromLandmarks(root, lm) {
   setJQ(root, 'head', Bchest.clone().invert().multiply(Bhead));
   root.updateMatrixWorld(true);
   const J = root.userData.joints, rq = root.getWorldQuaternion(new Q());
-  // gira el hueso lo mínimo para que apunte de "from" a "to"
-  const aimBone = (bone, child, from, to) => {
-    const target = to.clone().sub(from).applyQuaternion(rq).normalize();
-    const cur = child.getWorldPosition(new V3()).sub(bone.getWorldPosition(new V3())).normalize();
-    const w = new Q().setFromUnitVectors(cur, target).multiply(bone.getWorldQuaternion(new Q()));
-    bone.quaternion.copy(bone.parent.getWorldQuaternion(new Q()).invert().multiply(w));
-    bone.updateMatrixWorld(true);
-  };
+  const aimBone = (bone, child, from, to) => aimDir(bone, child, to.clone().sub(from).applyQuaternion(rq));
   for (const [S, o] of [['L', 0], ['R', 1]]) { // MediaPipe: índices impares = lado izquierdo
     aimBone(J['shoulder_' + S], J['elbow_' + S], P(11 + o), P(13 + o));
     aimBone(J['elbow_' + S], J['wrist_' + S], P(13 + o), P(15 + o));
@@ -552,7 +602,7 @@ refCv.addEventListener('pointerup', e => {
 });
 
 async function addBigHand() {
-  const root = await makeXbot('hand');
+  const root = await makeFigure('hand');
   if (!root) return;
   // dejar solo los triángulos del antebrazo y la mano derecha
   const keep = /Right(ForeArm|Hand)/;
@@ -726,6 +776,7 @@ function gizmoOn(obj, mode, space = 'world', onlyY = false) {
 }
 function select(root, joint) {
   selChar = root;
+  if (root.userData.figure && root.userData.kind === 'mannequin') { params.figure = root.userData.figure; figCtrl?.updateDisplay(); }
   if (joint) root.userData.lastJoint = joint;
   joint = root.userData.lastJoint;
   if (params.tool === 'joint' && joint) gizmoOn(joint, 'rotate', 'local');
@@ -797,7 +848,7 @@ toolBtns.forEach(b => b.onclick = () => {
   toolBtns.forEach(x => x.classList.toggle('active', x === b));
   if (selChar) select(selChar);
 });
-document.getElementById('addMan').onclick = addMannequin;
+document.getElementById('addMan').onclick = () => addMannequin();
 document.getElementById('addHand').onclick = addBigHand;
 const photo = document.getElementById('photo');
 document.getElementById('addPhoto').onclick = () => photo.click();
@@ -837,26 +888,29 @@ document.getElementById('helpBtn').onclick = () => welcome.showModal();
 
 // ================= Panel =================
 const params = {
-  model: 'Ninguno', material: 'Arcilla mate', color: '#d9cfc4', floor: true, floorColor: '#8a8070', bg: '#2a2a30', markers: true,
-  tool: 'joint', pose: 'Guardia de pelea', handL: 'Relajada', handR: 'Relajada',
+  figure: 'Maniquí · hombre', model: 'Ninguno', material: 'Arcilla mate', color: '#d9cfc4', floor: true, floorColor: '#8a8070', bg: '#2a2a30', markers: true,
+  tool: 'joint', pose: 'Guardia de pelea', handL: 'Relajada', handR: 'Relajada', preset: '—',
   ao: true, aoView: false, aoRadius: 0.35, aoIntensity: 1, bounce: true, bounceI: 1.5, gray: false,
 };
 const gui = new GUI({ title: 'Ajustes', width: 320 });
 
+const fm = gui.addFolder('Modelos 3D');
+const figCtrl = fm.add(params, 'figure', Object.keys(FIGURES)).name('Cuerpo').onChange(setFigure); // cambia el seleccionado (o crea uno)
+fm.add({ f: () => addMannequin() }, 'f').name('＋ Añadir otra figura');
+fm.add(params, 'model', Object.keys(MODEL_LIST)).name('Cabeza / formas').onChange(setModel);
+
 const fc = gui.addFolder('Personaje seleccionado');
-const needSel = kind => { if (selChar && (!kind || selChar.userData.kind === kind)) return selChar; say(kind === 'mannequin' ? 'Primero haz clic en un maniquí' : 'Primero haz clic en un personaje'); };
+const needSel = kind => { if (selChar && (!kind || selChar.userData.kind === kind)) return selChar; say(kind === 'mannequin' ? 'Primero haz clic en una figura' : 'Primero haz clic en un personaje'); };
 fc.add(params, 'pose', Object.keys(POSES)).name('Pose').onChange(v => { const r = needSel('mannequin'); if (r) applyPose(r, v); });
 fc.add(params, 'handL', Object.keys(HANDS)).name('Mano izquierda').onChange(v => { const r = needSel('mannequin'); if (r) applyHand(r, 'L', v); });
 fc.add(params, 'handR', Object.keys(HANDS)).name('Mano derecha').onChange(v => { const r = needSel(); if (r) applyHand(r, 'R', v); });
 fc.add({ f: () => { const r = needSel(); if (r) ground(r); } }, 'f').name('Apoyar en el suelo');
-fc.add({ f: () => { const r = needSel('mannequin'); if (r) applyPose(r, 'Neutral (de pie)'); } }, 'f').name('Reiniciar pose');
 fc.add({ f: () => {
   const r = needSel(); if (!r) return;
   if (r === staticRoot) { params.model = 'Ninguno'; staticRoot = null; gui.controllersRecursive().forEach(c => c.updateDisplay()); }
   removeChar(r);
-} }, 'f').name('Eliminar personaje');
+} }, 'f').name('Eliminar');
 
-const fp = gui.addFolder('Esquemas de luz clásicos');
 const PRESETS = { // [sol, spot, bombilla, rim, fuego] posiciones (null = apagada), ambiente
   'Rembrandt (45° arriba)': [[-2.5, 4, 3], null, null, null, null, 0.1],
   'Lateral / split (90°)': [[-5, 1.2, 0], null, null, null, null, 0.05],
@@ -867,9 +921,9 @@ const PRESETS = { // [sol, spot, bombilla, rim, fuego] posiciones (null = apagad
   'Tres puntos (key+fill+rim)': [[-3, 4, 3], null, [3, 1.5, 3], [2, 3, -4], null, 0.05],
   'Fogata nocturna (fuego)': [null, null, null, null, [0.9, 0.02, 1.2], 0.02],
 };
-for (const n in PRESETS) fp.add({ go: () => applyPreset(n) }, 'go').name(n);
 function applyPreset(name) {
   const p = PRESETS[name];
+  if (!p) return;
   ['Direccional (sol)', 'Focal (spot)', 'Puntual (bombilla)', 'Contraluz (rim)', 'Fuego (fogata / antorcha)'].forEach((n, i) => {
     const h = lights[n].handle;
     h.visible = !!p[i];
@@ -882,6 +936,7 @@ function applyPreset(name) {
 }
 
 const fl = gui.addFolder('Luces');
+fl.add(params, 'preset', ['—', ...Object.keys(PRESETS)]).name('Esquema clásico').onChange(applyPreset);
 fl.add(params, 'markers').name('Mostrar esferas de luz').onChange(v => handles.forEach(h => (h.material.visible = v)));
 for (const [name, L] of Object.entries(lights)) {
   const f = fl.addFolder(name);
@@ -903,35 +958,31 @@ for (const [name, L] of Object.entries(lights)) {
   f.add(L.light, 'castShadow').name('Proyecta sombra');
   f.close();
 }
-const fa = fl.addFolder('Ambiente (relleno uniforme)');
-fa.add(ambient, 'visible').name('Encendida');
-fa.add(ambient, 'intensity', 0, 2, 0.01).name('Intensidad');
-fa.addColor({ c: '#ffffff' }, 'c').name('Color').onChange(v => ambient.color.set(v));
-const fh = fl.addFolder('Hemisférica (cielo / suelo)');
-fh.add(hemi, 'visible').name('Encendida');
-fh.add(hemi, 'intensity', 0, 3, 0.01).name('Intensidad');
-fh.addColor({ c: '#bcd4ff' }, 'c').name('Color cielo').onChange(v => hemi.color.set(v));
-fh.addColor({ c: '#5a4630' }, 'c').name('Color suelo').onChange(v => hemi.groundColor.set(v));
-fa.close(); fh.close();
+const fa = fl.addFolder('Relleno (ambiente y cielo)');
+fa.add(ambient, 'intensity', 0, 2, 0.01).name('Ambiente');
+fa.addColor({ c: '#ffffff' }, 'c').name('Color ambiente').onChange(v => ambient.color.set(v));
+fa.add(hemi, 'intensity', 0, 3, 0.01).name('Cielo / suelo');
+fa.addColor({ c: '#bcd4ff' }, 'c').name('Color cielo').onChange(v => hemi.color.set(v));
+fa.addColor({ c: '#5a4630' }, 'c').name('Color suelo').onChange(v => hemi.groundColor.set(v));
+fa.close();
 
-const fo = gui.addFolder('Oclusión y rebote de luz');
-fo.add(params, 'ao').name('Oclusión ambiental');
-fo.add(params, 'aoIntensity', 0, 1, 0.01).name('Fuerza oclusión').onChange(v => (gtao.blendIntensity = v));
-fo.add(params, 'aoRadius', 0.05, 1.5, 0.01).name('Radio oclusión').onChange(v => gtao.updateGtaoMaterial({ radius: v }));
-fo.add(params, 'aoView').name('Ver solo la oclusión').onChange(v => (gtao.output = v ? GTAOPass.OUTPUT.Denoise : GTAOPass.OUTPUT.Default));
-fo.add(params, 'bounce').name('Rebote de luz');
-fo.add(params, 'bounceI', 0, 5, 0.05).name('Fuerza del rebote');
-
-const fv = gui.addFolder('Material y escena');
+const fv = gui.addFolder('Material y vista');
 fv.add(params, 'material', Object.keys(materials)).name('Material').onChange(applyMaterial);
 fv.addColor(params, 'color').name('Color del material').onChange(v => Object.values(materials).forEach(mt => mt.color.set(v)));
 fv.add(params, 'gray').name('Ver solo valores (grises)').onChange(v => renderer.domElement.classList.toggle('gray', v));
+fv.add(params, 'ao').name('Oclusión ambiental');
+fv.add(params, 'bounce').name('Rebote de luz');
 fv.add(params, 'floor').name('Suelo').onChange(v => (floor.visible = v));
-fv.addColor(params, 'floorColor').name('Color suelo (tiñe rebote)').onChange(v => floor.material.color.set(v));
 fv.addColor(params, 'bg').name('Fondo').onChange(v => scene.background.set(v));
-fv.add(params, 'model', Object.keys(MODEL_LIST)).name('Modelo extra').onChange(setModel);
+const fx = fv.addFolder('Ajustes finos');
+fx.add(params, 'aoIntensity', 0, 1, 0.01).name('Fuerza oclusión').onChange(v => (gtao.blendIntensity = v));
+fx.add(params, 'aoRadius', 0.05, 1.5, 0.01).name('Radio oclusión').onChange(v => gtao.updateGtaoMaterial({ radius: v }));
+fx.add(params, 'aoView').name('Ver solo la oclusión').onChange(v => (gtao.output = v ? GTAOPass.OUTPUT.Denoise : GTAOPass.OUTPUT.Default));
+fx.add(params, 'bounceI', 0, 5, 0.05).name('Fuerza del rebote');
+fx.addColor(params, 'floorColor').name('Color suelo (tiñe rebote)').onChange(v => floor.material.color.set(v));
+fx.close();
 
-fl.close(); fo.close(); fv.close();
+fv.close();
 if (innerWidth < 700) gui.close();
 if (innerWidth < 1180) document.querySelector('.help').open = false; // que no tape la barra inferior
 

@@ -6,7 +6,8 @@ Herramienta **gratuita** para ilustradores que saben la teoría de luz y sombra 
 
 ## Qué hace
 
-- **Maniquíes 3D articulados**: todos los que quieras, con manos de 3 falanges por dedo. Haz clic en cualquier parte y gírala.
+- **Figuras 3D articuladas**: maniquí de hombre, mujer y niño, y cuerpos anatómicos de hombre y mujer. Todos los que quieras, con manos de 3 falanges por dedo. Haz clic en cualquier parte y gírala. Cambia el cuerpo de una figura sin perder su pose para comparar proporciones.
+- **Formas para estudiar**: cabeza escaneada, esfera, cubo, cilindro, cono, dona, nudo y bodegón.
 - **Poses**: 12 poses dinámicas, 7 formas de mano y **pose desde una foto o un boceto** (la detección corre en tu navegador; la imagen no se sube a ningún lado). Si la imagen tiene varias figuras, arrastra un recuadro sobre cada una y se crea un maniquí con su pose.
 - **Luces que mueves con el ratón**: sol, foco, bombilla, contraluz, ambiente, hemisférica y **fuego**.
 - **Fuego simulado como gas real**: sube por flotación, rodea los dedos y escapa por los huecos al cerrar la mano, y se aplasta bajo un pie.
@@ -20,6 +21,7 @@ Es un solo archivo, `index.html`. Necesita internet la primera vez para descarga
 ## Créditos
 
 - [three.js](https://threejs.org) (MIT), modelos de ejemplo de three.js: maniquí **Xbot** (Mixamo) y cabeza de **Lee Perry-Smith** ([CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)).
+- Cuerpos anatómicos: [Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html) de **Quaternius** (CC0).
 - [MediaPipe Pose Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker) (Apache 2.0).
 - Fuego basado en *Visual Simulation of Smoke* (Fedkiw, Stam y Jensen, SIGGRAPH 2001).
 
