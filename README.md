@@ -12,6 +12,8 @@ Herramienta **gratuita** para ilustradores que saben la teoría de luz y sombra 
 - **Luces que mueves con el ratón**: sol, foco, bombilla, contraluz, ambiente, hemisférica y **fuego**.
 - **Fuego simulado como gas real**: sube por flotación, rodea los dedos y escapa por los huecos al cerrar la mano, y se aplasta bajo un pie.
 - **Para estudiar**: material *toon* de 2 o 3 tonos (ves exactamente dónde cae la línea de sombra), vista en grises, oclusión ambiental y rebote de luz.
+- **Cámara como de verdad**: lentes de 8 a 300 mm (gran angular, normal, retrato, tele), ojo de pez real con distorsión de barril e inclinación (dutch angle). "Mantener encuadre" mueve la cámara al cambiar de lente para ver solo el cambio de perspectiva.
+- **Escenas editables**: clic en cualquier objeto (armas, formas, puntos de la cadena) y muévelo, gíralo o escálalo con W / E / R. Guarda y abre la escena entera en un archivo `.json`, o ábrela con `?escena=escenas/archivo.json`.
 - Esquemas clásicos (Rembrandt, split, mariposa, contraluz, tres puntos…) y cámaras predefinidas (frontal, laterales, superior, trasera, 3/4).
 
 ## Usarla sin internet

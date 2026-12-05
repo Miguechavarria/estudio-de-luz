@@ -754,6 +754,7 @@ async function setModel(name) {
 function removeChar(root) {
   if (gizmo.object && isInside(gizmo.object, root)) gizmo.detach();
   if (isInside(fire.handle, root)) scene.attach(fire.handle); // el fuego no se va con el personaje borrado
+  if (root.userData.weapon) removeWeapon(root.userData.weapon);
   scene.remove(root);
   subjects.splice(subjects.indexOf(root), 1);
   if (selChar === root) selChar = null;
@@ -796,9 +797,16 @@ function nearestBone(root, p) {
   return best;
 }
 const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
+// rayo desde el píxel; con ojo de pez sigue la misma proyección equidistante que la imagen
+function setRay(x, y) {
+  ptr.set(x, y);
+  if (!params.fisheye) return ray.setFromCamera(ptr, camera);
+  const p = new THREE.Vector2(x * camera.aspect, y).divideScalar(Math.hypot(camera.aspect, 1));
+  const r = p.length(), th = r * HALF_DIAG_MM / params.mm, s = r ? Math.sin(th) / r : 0;
+  ray.set(camera.position, new V3(p.x * s, p.y * s, -Math.cos(th)).transformDirection(camera.matrixWorld));
+}
 function pick(e, objs) {
-  ptr.set(e.clientX / innerWidth * 2 - 1, -e.clientY / innerHeight * 2 + 1);
-  ray.setFromCamera(ptr, camera);
+  setRay(e.clientX / innerWidth * 2 - 1, -e.clientY / innerHeight * 2 + 1);
   for (const r of subjects) r.traverse(o => o.isSkinnedMesh && o.computeBoundingSphere()); // la pose cambió
   return ray.intersectObjects(objs, true).find(h => h.object.isMesh);
 }
@@ -806,9 +814,11 @@ let down = null;
 renderer.domElement.addEventListener('pointerdown', e => (down = [e.clientX, e.clientY]));
 renderer.domElement.addEventListener('pointerup', e => {
   if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4 || gizmo.dragging || gizmo.axis) return;
-  const hit = pick(e, [...handles.filter(h => h.visible), ...subjects]);
+  const hit = pick(e, [...handles.filter(h => h.visible), ...subjects, ...props]);
   if (!hit) return gizmo.detach();
   if (handles.includes(hit.object)) return gizmoOn(hit.object, 'translate');
+  const prop = propOf(hit.object);
+  if (prop) return gizmoOn(prop, prop.userData.prop.punto ? 'translate' : propMode, propMode === 'translate' ? 'world' : 'local');
   let root = hit.object;
   while (root && !root.userData.isCharacter) root = root.parent;
   if (root) select(root, root.userData.bones && nearestBone(root, hit.point));
@@ -816,6 +826,12 @@ renderer.domElement.addEventListener('pointerup', e => {
 addEventListener('keydown', e => {
   if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName) && e.key !== 'Escape') return;
   if (e.key === 'Escape') { gizmo.detach(); document.activeElement?.blur(); }
+  const mode = { w: 'translate', e: 'rotate', r: 'scale' }[e.key.toLowerCase()];
+  if (mode && gizmo.object && !handles.includes(gizmo.object)) {
+    propMode = mode;
+    gizmoOn(gizmo.object, mode, mode === 'translate' ? 'world' : 'local');
+  }
+  if (e.key === 'Delete' && propOf(gizmo.object)) removeProp(propOf(gizmo.object));
   const b = document.querySelector(`#tools [data-tool="${{ 1: 'joint', 2: 'move', 3: 'turn' }[e.key]}"]`);
   if (b) b.click();
 });
@@ -874,6 +890,8 @@ function updateChip() { // se llama cada fotograma; solo toca el DOM si cambió 
   if (!o) return;
   const light = Object.entries(lights).find(([, L]) => L.handle === o);
   if (light) { chipText.textContent = 'Luz · ' + light[0]; return; }
+  const MODE = { translate: 'mover (W)', rotate: 'girar (E)', scale: 'escalar (R)' };
+  if (o.userData.prop) { chipText.textContent = o.userData.prop.nombre + ' · ' + MODE[gizmo.mode]; return; }
   let root = o;
   while (root && !root.userData.isCharacter) root = root.parent;
   chipText.textContent = (root?.userData.label || 'Personaje') + ' · ' + (o === root ? (gizmo.mode === 'rotate' ? 'girar entero' : 'mover') : partName(o.name));
@@ -890,6 +908,7 @@ document.getElementById('helpBtn').onclick = () => welcome.showModal();
 const params = {
   figure: 'Maniquí · hombre', model: 'Ninguno', material: 'Arcilla mate', color: '#d9cfc4', floor: true, floorColor: '#8a8070', bg: '#2a2a30', markers: true,
   tool: 'joint', pose: 'Guardia de pelea', handL: 'Relajada', handR: 'Relajada', preset: '—',
+  lens: '—', mm: Math.round(camera.getFocalLength()), fisheye: false, keepFrame: true, dutch: 0,
   ao: true, aoView: false, aoRadius: 0.35, aoIntensity: 1, bounce: true, bounceI: 1.5, gray: false,
 };
 const gui = new GUI({ title: 'Ajustes', width: 320 });
@@ -899,6 +918,10 @@ const figCtrl = fm.add(params, 'figure', Object.keys(FIGURES)).name('Cuerpo').on
 fm.add({ f: () => addMannequin() }, 'f').name('＋ Añadir otra figura');
 fm.add(params, 'model', Object.keys(MODEL_LIST)).name('Cabeza / formas').onChange(setModel);
 
+const fe = gui.addFolder('Utilería y escena');
+fe.add({ f: saveScene }, 'f').name('Guardar escena (.json)');
+fe.add({ f: () => sceneFile.click() }, 'f').name('Abrir escena (.json)');
+
 const fc = gui.addFolder('Personaje seleccionado');
 const needSel = kind => { if (selChar && (!kind || selChar.userData.kind === kind)) return selChar; say(kind === 'mannequin' ? 'Primero haz clic en una figura' : 'Primero haz clic en un personaje'); };
 fc.add(params, 'pose', Object.keys(POSES)).name('Pose').onChange(v => { const r = needSel('mannequin'); if (r) applyPose(r, v); });
@@ -906,6 +929,7 @@ fc.add(params, 'handL', Object.keys(HANDS)).name('Mano izquierda').onChange(v =>
 fc.add(params, 'handR', Object.keys(HANDS)).name('Mano derecha').onChange(v => { const r = needSel(); if (r) applyHand(r, 'R', v); });
 fc.add({ f: () => { const r = needSel(); if (r) ground(r); } }, 'f').name('Apoyar en el suelo');
 fc.add({ f: () => {
+  const p = propOf(gizmo.object); if (p) return removeProp(p);
   const r = needSel(); if (!r) return;
   if (r === staticRoot) { params.model = 'Ninguno'; staticRoot = null; gui.controllersRecursive().forEach(c => c.updateDisplay()); }
   removeChar(r);
@@ -937,7 +961,7 @@ function applyPreset(name) {
 
 const fl = gui.addFolder('Luces');
 fl.add(params, 'preset', ['—', ...Object.keys(PRESETS)]).name('Esquema clásico').onChange(applyPreset);
-fl.add(params, 'markers').name('Mostrar esferas de luz').onChange(v => handles.forEach(h => (h.material.visible = v)));
+fl.add(params, 'markers').name('Mostrar esferas (luz y cadena)').onChange(v => { handles.forEach(h => (h.material.visible = v)); chainDotMat.visible = v; });
 for (const [name, L] of Object.entries(lights)) {
   const f = fl.addFolder(name);
   f.add(L.handle, 'visible').name('Encendida').onChange(v => { if (v) gizmoOn(L.handle, 'translate'); else if (gizmo.object === L.handle) gizmo.detach(); });
@@ -966,6 +990,27 @@ fa.addColor({ c: '#bcd4ff' }, 'c').name('Color cielo').onChange(v => hemi.color.
 fa.addColor({ c: '#5a4630' }, 'c').name('Color suelo').onChange(v => hemi.groundColor.set(v));
 fa.close();
 
+// Lente: distancia focal en mm (sensor de 35 mm). "Mantener encuadre" acerca o aleja la cámara al cambiar de lente,
+// así el sujeto queda del mismo tamaño y se ve solo el cambio de perspectiva (gran angular deforma, tele aplana).
+const LENSES = {
+  'Ojo de pez circular (8 mm)': [8, true], 'Ojo de pez (15 mm)': [15, true], 'Ultra gran angular (16 mm)': [16], 'Gran angular (24 mm)': [24],
+  'Normal (35 mm)': [35], 'Normal (50 mm)': [50], 'Retrato (85 mm)': [85], 'Tele (135 mm)': [135], 'Tele (200 mm)': [200],
+};
+function setLens(mm) {
+  if (params.keepFrame) camera.position.sub(orbit.target).multiplyScalar(mm / camera.getFocalLength()).add(orbit.target);
+  camera.setFocalLength(mm);
+  params.mm = mm;
+  camAnim = null;
+  gui.controllersRecursive().forEach(c => c.updateDisplay());
+}
+const fk = gui.addFolder('Cámara (lente)');
+fk.add(params, 'lens', ['—', ...Object.keys(LENSES)]).name('Lente').onChange(v => { if (!LENSES[v]) return; params.fisheye = !!LENSES[v][1]; setLens(LENSES[v][0]); });
+fk.add(params, 'mm', 8, 300, 1).name('Distancia focal (mm)').onChange(setLens);
+fk.add(params, 'fisheye').name('Ojo de pez (distorsión real)');
+fk.add(params, 'keepFrame').name('Mantener encuadre');
+fk.add(params, 'dutch', -45, 45, 1).name('Inclinación (dutch °)');
+fk.close();
+
 const fv = gui.addFolder('Material y vista');
 fv.add(params, 'material', Object.keys(materials)).name('Material').onChange(applyMaterial);
 fv.addColor(params, 'color').name('Color del material').onChange(v => Object.values(materials).forEach(mt => mt.color.set(v)));
@@ -986,11 +1031,306 @@ fv.close();
 if (innerWidth < 700) gui.close();
 if (innerWidth < 1180) document.querySelector('.help').open = false; // que no tape la barra inferior
 
+// ================= Objetos editables: utilería, formas sueltas y puntos de la cadena =================
+// Clic = seleccionar; W mover, E girar, R escalar; Supr borra; Esc suelta.
+const props = [], weapons = [];
+let propMode = 'translate';
+const propOf = o => { for (; o; o = o.parent) if (props.includes(o)) return o; return null; };
+function addProp(o, nombre, extra = {}) { o.userData.prop = { nombre, ...extra }; props.push(o); return o; }
+function removeProp(p) {
+  const w = p.userData.prop.weapon;
+  if (w && p.userData.prop.punto) { w.handles.splice(w.handles.indexOf(p), 1); dropObj(p); }
+  else if (w) removeWeapon(w);
+  else dropObj(p);
+}
+function dropObj(o) {
+  if (gizmo.object && (gizmo.object === o || isInside(gizmo.object, o))) gizmo.detach();
+  o.parent?.remove(o);
+  if (props.includes(o)) props.splice(props.indexOf(o), 1);
+}
+function removeWeapon(w) {
+  [w.gun, w.sickle, w.chain, ...w.handles].forEach(dropObj);
+  weapons.splice(weapons.indexOf(w), 1);
+  delete w.root.userData.weapon;
+}
+// Catálogo de utilería: piezas hechas con formas simples, en metros. Se añaden al suelo y se colocan con W/E/R.
+const UMAT = {
+  madera: new THREE.MeshStandardMaterial({ color: '#6b4a33', roughness: 0.75 }),
+  // metal a medias: sin mapa de entorno, un metal al 100 % se ve negro
+  metal: new THREE.MeshStandardMaterial({ color: '#c9ccd2', metalness: 0.6, roughness: 0.3 }),
+  oscuro: new THREE.MeshStandardMaterial({ color: '#4a4f57', metalness: 0.5, roughness: 0.4 }),
+  cuero: new THREE.MeshStandardMaterial({ color: '#5a3a26', roughness: 0.8 }),
+  ceramica: new THREE.MeshStandardMaterial({ color: '#e8e2d8', roughness: 0.35 }),
+  vidrio: new THREE.MeshStandardMaterial({ color: '#7fa89a', roughness: 0.05, transparent: true, opacity: 0.55 }),
+  piedra: new THREE.MeshStandardMaterial({ color: '#8a8580', roughness: 0.95 }),
+  hueso: new THREE.MeshStandardMaterial({ color: '#e6dcc6', roughness: 0.6 }),
+  cera: new THREE.MeshStandardMaterial({ color: '#efe6cf', roughness: 0.5 }),
+  rojo: new THREE.MeshStandardMaterial({ color: '#b0302a', roughness: 0.4 }),
+  cuerda: new THREE.MeshStandardMaterial({ color: '#d8cfb8', roughness: 0.9 }),
+  llama: new THREE.MeshBasicMaterial({ color: '#ffb347' }),
+};
+const gB = (x, y, z) => new THREE.BoxGeometry(x, y, z), gC = (a, b, h, n = 24) => new THREE.CylinderGeometry(a, b, h, n);
+const gS = r => new THREE.SphereGeometry(r, 24, 16), gT = (R, r, arc = Math.PI * 2) => new THREE.TorusGeometry(R, r, 10, 32, arc);
+const gK = (r, h) => new THREE.ConeGeometry(r, h, 24);
+// parts: [geometría, material, posición, giro en grados, escala]
+function build(parts) {
+  const g = new THREE.Group();
+  for (const [geo, mat, p = [0, 0, 0], r = [0, 0, 0], s] of parts) {
+    const m = new THREE.Mesh(geo, UMAT[mat] || mat);
+    m.position.set(...p); m.rotation.set(...r.map(rad)); if (s) m.scale.set(...s);
+    m.castShadow = m.receiveShadow = true;
+    g.add(m);
+  }
+  return g;
+}
+const sword = L => build([[gB(0.05 * L, 0.8 * L, 0.008), 'metal', [0, 0.16 + 0.4 * L, 0]], [gB(0.2 * L, 0.03, 0.03), 'oscuro', [0, 0.15, 0]], [gC(0.015, 0.015, 0.14), 'cuero', [0, 0.07, 0]], [gS(0.025), 'oscuro', [0, 0, 0]]]);
+const makeGun = () => build([[gB(0.035, 0.05, 0.21), 'oscuro', [0, 0.03, 0.06]], [gC(0.009, 0.009, 0.08, 12), 'metal', [0, 0.035, 0.2], [90, 0, 0]], [gB(0.03, 0.12, 0.05), 'madera', [0, -0.04, -0.02], [-14, 0, 0]], [gT(0.014, 0.004), 'metal', [0, -0.105, -0.035]]]);
+const makeSickle = () => build([[gC(0.018, 0.022, 0.32, 12), 'madera'], [gT(0.2, 0.012, Math.PI * 1.1), 'metal', [0.2, 0.16, 0], [0, 0, 81], [1, 1, 3.5]]]);
+const lathe = (pts, mat) => new THREE.Mesh(new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), 32), UMAT[mat]);
+const shape = geo => () => new THREE.Mesh(geo(), new THREE.MeshStandardMaterial({ color: params.color, roughness: 0.8 })); // color propio, se guarda
+const UTIL = {
+  'Arma · Espada': () => sword(1), 'Arma · Daga': () => sword(0.4),
+  'Arma · Hacha': () => build([[gC(0.02, 0.02, 0.8), 'madera', [0, 0.4, 0]], [gB(0.18, 0.12, 0.02), 'metal', [0.08, 0.74, 0]]]),
+  'Arma · Lanza': () => build([[gC(0.015, 0.015, 1.8), 'madera', [0, 0.9, 0]], [gK(0.03, 0.2), 'metal', [0, 1.9, 0]]]),
+  'Arma · Martillo': () => build([[gC(0.018, 0.018, 0.35), 'madera', [0, 0.175, 0]], [gB(0.12, 0.05, 0.05), 'oscuro', [0, 0.36, 0]]]),
+  'Arma · Escudo': () => build([[gC(0.35, 0.35, 0.04, 40), 'madera', [0, 0.35, 0], [90, 0, 0]], [gT(0.35, 0.015), 'metal', [0, 0.35, 0]], [gS(0.06), 'metal', [0, 0.35, 0.02], [0, 0, 0], [1, 1, 0.6]]]),
+  'Arma · Arco': () => build([[gT(0.5, 0.012, 2.2), 'madera', [-0.227, 0.5, 0], [0, 0, -63]], [gC(0.002, 0.002, 0.892, 6), 'cuerda', [0, 0.5, 0]]]),
+  'Arma · Pistola': makeGun, 'Arma · Hoz': makeSickle,
+  'Arma · Rifle': () => build([[gB(0.04, 0.07, 0.75), 'madera', [0, 0.035, 0]], [gC(0.01, 0.01, 0.5, 12), 'metal', [0, 0.06, 0.55], [90, 0, 0]], [gB(0.03, 0.1, 0.04), 'oscuro', [0, -0.03, 0.1]]]),
+  'Arma · Bastón mágico': () => build([[gC(0.02, 0.025, 1.6), 'madera', [0, 0.8, 0]], [gS(0.06), 'vidrio', [0, 1.65, 0]]]),
+  'Arma · Cadena': () => build(Array.from({ length: 24 }, (_, i) => [gT(0.03, 0.008), 'metal', [0, 0.03 + i * 0.045, 0], [0, i % 2 ? 90 : 0, 0], [1, 1.6, 1]])),
+  'Objeto · Libro': () => build([[gB(0.17, 0.04, 0.24), 'cuero', [0, 0.02, 0]], [gB(0.16, 0.034, 0.23), 'ceramica', [0.006, 0.02, 0]]]),
+  'Objeto · Taza': () => build([[gC(0.04, 0.035, 0.09), 'ceramica', [0, 0.045, 0]], [gT(0.025, 0.007), 'ceramica', [0.045, 0.05, 0]]]),
+  'Objeto · Botella': () => build([[gC(0.035, 0.035, 0.18), 'vidrio', [0, 0.09, 0]], [gC(0.012, 0.035, 0.08), 'vidrio', [0, 0.22, 0]]]),
+  'Objeto · Copa': () => build([[gC(0.04, 0.04, 0.01), 'metal', [0, 0.005, 0]], [gC(0.008, 0.008, 0.1), 'metal', [0, 0.06, 0]], [gC(0.045, 0.01, 0.08), 'metal', [0, 0.15, 0]]]),
+  'Objeto · Vela': () => build([[gC(0.025, 0.025, 0.15), 'cera', [0, 0.075, 0]], [gK(0.008, 0.03), 'llama', [0, 0.165, 0]]]),
+  'Objeto · Jarrón': () => { const g = new THREE.Group(), m = lathe([[0, 0], [0.08, 0], [0.12, 0.1], [0.1, 0.25], [0.05, 0.32], [0.07, 0.36]], 'ceramica'); m.material.side = THREE.DoubleSide; m.castShadow = m.receiveShadow = true; g.add(m); return g; },
+  'Objeto · Manzana': () => build([[gS(0.04), 'rojo', [0, 0.036, 0], [0, 0, 0], [1, 0.9, 1]], [gC(0.003, 0.003, 0.02, 6), 'madera', [0, 0.08, 0]]]),
+  'Objeto · Calavera': () => build([[gS(0.09), 'hueso', [0, 0.12, 0]], [gB(0.09, 0.05, 0.08), 'hueso', [0, 0.04, 0.03]], [gS(0.02), 'oscuro', [0.035, 0.12, 0.075]], [gS(0.02), 'oscuro', [-0.035, 0.12, 0.075]]]),
+  'Mueble · Silla': () => build([[gB(0.45, 0.04, 0.45), 'madera', [0, 0.45, 0]], ...[[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([x, z]) => [gB(0.04, 0.45, 0.04), 'madera', [0.2 * x, 0.225, 0.2 * z]]), [gB(0.45, 0.5, 0.04), 'madera', [0, 0.72, -0.2]]]),
+  'Mueble · Mesa': () => build([[gB(1.2, 0.05, 0.7), 'madera', [0, 0.75, 0]], ...[[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([x, z]) => [gB(0.06, 0.75, 0.06), 'madera', [0.55 * x, 0.375, 0.3 * z]])]),
+  'Mueble · Barril': () => build([[gC(0.28, 0.28, 0.8), 'madera', [0, 0.4, 0]], [gT(0.285, 0.01), 'oscuro', [0, 0.15, 0], [90, 0, 0]], [gT(0.285, 0.01), 'oscuro', [0, 0.65, 0], [90, 0, 0]]]),
+  'Mueble · Caja de madera': () => build([[gB(0.5, 0.5, 0.5), 'madera', [0, 0.25, 0]]]),
+  'Escenario · Roca': () => build([[new THREE.IcosahedronGeometry(0.35, 1), 'piedra', [0, 0.25, 0], [0, 0, 0], [1, 0.7, 0.9]]]),
+  'Escenario · Columna': () => build([[gB(0.55, 0.2, 0.55), 'piedra', [0, 0.1, 0]], [gC(0.2, 0.2, 2.4), 'piedra', [0, 1.4, 0]], [gB(0.55, 0.15, 0.55), 'piedra', [0, 2.675, 0]]]),
+  'Escenario · Escalones': () => build([0, 1, 2, 3].map(i => [gB(1, 0.2 * (i + 1), 0.3), 'piedra', [0, 0.1 * (i + 1), -0.3 * i]])),
+  'Escenario · Pared': () => build([[gB(3, 2.5, 0.2), 'piedra', [0, 1.25, 0]]]),
+  'Forma · Caja': shape(() => gB(1, 1, 1)), 'Forma · Esfera': shape(() => gS(0.5)), 'Forma · Cilindro': shape(() => gC(0.5, 0.5, 1, 32)),
+  'Forma · Cono': shape(() => gK(0.5, 1)), 'Forma · Dona': shape(() => gT(0.4, 0.1)),
+};
+const OLD_FORMA = { caja: 'Forma · Caja', esfera: 'Forma · Esfera', cilindro: 'Forma · Cilindro', cono: 'Forma · Cono', toro: 'Forma · Dona' }; // escenas guardadas antes
+// o = { forma, pos?, rot?, escala?, color?, nombre? }. Sin pos: va al suelo, delante del punto que mira la cámara.
+function addUtil(o) {
+  const forma = UTIL[o.forma] ? o.forma : OLD_FORMA[o.forma] || 'Forma · Caja';
+  const obj = UTIL[forma]();
+  if (o.color && obj.material) obj.material.color.set(o.color);
+  scene.add(obj);
+  if (o.pos) setTRS(obj, o);
+  else {
+    setTRS(obj, o);
+    obj.position.set(orbit.target.x + (Math.random() - 0.5) * 0.6, 0, orbit.target.z + 0.6);
+    obj.updateMatrixWorld(true);
+    obj.position.y -= new THREE.Box3().setFromObject(obj).min.y; // apoyado en el suelo
+  }
+  return addProp(obj, o.nombre || forma.split(' · ')[1], { forma });
+}
+params.util = '—';
+const utilCtrl = fe.add(params, 'util', ['—', ...Object.keys(UTIL)]).name('＋ Añadir objeto').onChange(v => {
+  if (!UTIL[v]) return;
+  gizmoOn(addUtil({ forma: v }), propMode = 'translate');
+  say(v.split(' · ')[1] + ': W mover, E girar, R escalar, Supr borrar');
+  params.util = '—';
+  utilCtrl.updateDisplay();
+});
+fe.$children.prepend(utilCtrl.domElement); // primero en la carpeta
+const r3 = v => v.toArray().slice(0, 3).map(x => +x.toFixed(3));
+const deg3 = e => [e.x, e.y, e.z].map(x => +THREE.MathUtils.radToDeg(x).toFixed(1));
+function setTRS(o, d) {
+  if (d.pos) o.position.set(...d.pos);
+  if (d.rot) o.rotation.set(...d.rot.map(rad));
+  if (d.escala != null) Array.isArray(d.escala) ? o.scale.set(...d.escala) : o.scale.setScalar(d.escala);
+}
+const trs = o => ({ pos: r3(o.position), rot: deg3(o.rotation), escala: r3(o.scale) });
+
+// Pistola en la mano derecha, cadena desde la culata (opcional: pasando por el puño izquierdo) hasta una hoz.
+// La pistola va pegada a la muñeca; la hoz y los puntos de la cadena se mueven sueltos; la cadena se rehace cada fotograma.
+const chainDotMat = new THREE.MeshBasicMaterial({ color: '#f2b15c', depthTest: false });
+function weaponChainSickle(root, o) {
+  if (root.userData.weapon) removeWeapon(root.userData.weapon);
+  const J = root.userData.joints, w = new V3(), m = new V3();
+  root.updateMatrixWorld(true);
+  J.wrist_R.getWorldPosition(w); J.R_middle_1.getWorldPosition(m);
+  const fwd = m.clone().sub(w).normalize(); // dirección de la mano = dirección del cañón
+  const gun = makeGun(), ring = gun.children[3]; // la anilla de la culata: ahí empieza la cadena
+  gun.position.copy(m).addScaledVector(fwd, -0.01);
+  gun.lookAt(gun.position.clone().add(fwd));
+  gun.rotateZ(rad(o.giroPistola ?? 90));
+  scene.add(gun); J.wrist_R.attach(gun);
+  if (o.pistola) setTRS(gun, o.pistola); // guardada: posición/giro/escala respecto a la muñeca
+  // hoz: mango + hoja curva, en la posición indicada (o sobre la mano izquierda)
+  const sickle = makeSickle();
+  sickle.position.copy(o.hoz ? new V3(...o.hoz) : J.wrist_L.getWorldPosition(new V3()).add(new V3(0.2, 0.25, 0)));
+  sickle.rotation.set(...(o.hozRot || [0, 0, 0.6]).map(rad));
+  if (o.hozEscala != null) setTRS(sickle, { escala: o.hozEscala });
+  scene.add(sickle);
+  const chain = new THREE.InstancedMesh(new THREE.TorusGeometry(0.016, 0.005, 6, 12), UMAT.metal, 1500);
+  chain.castShadow = true; chain.frustumCulled = false; // la caja de los eslabones cambia cada fotograma
+  scene.add(chain);
+  const W = { root, gun, ring, sickle, chain, handles: [], porPuno: !!o.porPuno };
+  addProp(gun, 'Pistola', { weapon: W }); addProp(sickle, 'Hoz', { weapon: W });
+  for (const p of o.cadena || []) addChainPoint(W, new V3(...p));
+  root.userData.weapon = W;
+  weapons.push(W);
+}
+function addChainPoint(W, p) {
+  const h = new THREE.Mesh(new THREE.SphereGeometry(0.03, 12, 8), chainDotMat);
+  h.renderOrder = 10; // se ve a través del cuerpo para poder agarrarlo
+  h.position.copy(p);
+  scene.add(h);
+  W.handles.push(addProp(h, 'Punto de la cadena', { weapon: W, punto: true }));
+  return h;
+}
+const _lk = new THREE.Object3D();
+function updateChains() {
+  for (const W of weapons) {
+    const J = W.root.userData.joints;
+    const pts = [W.ring.getWorldPosition(new V3())];
+    if (W.porPuno) pts.push(J.wrist_L.getWorldPosition(new V3()).lerp(J.L_middle_1.getWorldPosition(new V3()), 0.6));
+    for (const h of W.handles) pts.push(h.position.clone());
+    pts.push(W.sickle.localToWorld(new V3(0, -0.16, 0))); // pie del mango
+    const curve = new THREE.CatmullRomCurve3(pts);
+    const n = Math.min(W.chain.instanceMatrix.count - 1, Math.max(12, Math.round(curve.getLength() / 0.035)));
+    for (let i = 0; i <= n; i++) {
+      const t = i / n, p = curve.getPointAt(t);
+      _lk.position.copy(p); _lk.lookAt(p.clone().add(curve.getTangentAt(t))); _lk.rotateY(Math.PI / 2);
+      if (i % 2) _lk.rotateX(Math.PI / 2); // eslabones alternados
+      _lk.scale.set(1.6, 1, 1); _lk.updateMatrix();
+      W.chain.setMatrixAt(i, _lk.matrix);
+    }
+    W.chain.count = n + 1;
+    W.chain.instanceMatrix.needsUpdate = true;
+  }
+}
+// ================= Escena en JSON: guardar, abrir y ?escena=archivo.json =================
+const LIGHT_KEYS = { sol: 'Direccional (sol)', spot: 'Focal (spot)', bombilla: 'Puntual (bombilla)', rim: 'Contraluz (rim)', fuego: 'Fuego (fogata / antorcha)' };
+// clave de pose: nombre de articulación (hips, elbow_R, L_index_2…) o nombre del hueso sin "mixamorig" (Spine1, LeftShoulder…)
+function setPoseKey(root, k, d) {
+  const b = root.userData.joints[k] || root.userData.byName['mixamorig' + k];
+  if (b) rotBone(b, new Q().setFromEuler(new THREE.Euler(...d.map(rad))));
+}
+function poseOf(root) {
+  const names = Object.fromEntries(Object.entries(root.userData.joints).filter(([, b]) => b).map(([k, b]) => [b.name, k]));
+  const out = {}, e = new THREE.Euler();
+  for (const b of root.userData.allBones) {
+    const d = deg3(e.setFromQuaternion(boneDelta(b)));
+    if (d.some(x => Math.abs(x) >= 0.1)) out[names[b.name] || b.name.replace('mixamorig', '')] = d;
+  }
+  return out;
+}
+function sceneJSON() {
+  const s = { titulo: 'Escena de Estudio de Luz', figuras: [], luces: {}, objetos: [] };
+  for (const r of subjects.filter(r => r.userData.kind === 'mannequin')) {
+    const f = { figura: r.userData.figure, ...trs(r), pose: poseOf(r) };
+    const W = r.userData.weapon;
+    if (W) {
+      f.arma = 'pistola-cadena-hoz';
+      f.armaOpts = { pistola: trs(W.gun), hoz: r3(W.sickle.position), hozRot: deg3(W.sickle.rotation), hozEscala: r3(W.sickle.scale), porPuno: W.porPuno, cadena: W.handles.map(h => r3(h.position)) };
+    }
+    s.figuras.push(f);
+  }
+  for (const [k, n] of Object.entries(LIGHT_KEYS)) {
+    const L = lights[n];
+    if (!L.handle.visible) continue;
+    s.luces[k] = { pos: r3(L.handle.getWorldPosition(new V3())), color: L.color, i: (L.fire || L.light).intensity };
+    if (L.light.isSpotLight) s.luces[k].angulo = +THREE.MathUtils.radToDeg(L.light.angle).toFixed(1);
+    if (L.fire) s.luces[k].tam = L.fire.size;
+  }
+  s.ambiente = ambient.intensity;
+  s.cielo = [hemi.intensity, '#' + hemi.color.getHexString(), '#' + hemi.groundColor.getHexString()];
+  Object.assign(s, { fondo: params.bg, suelo: params.floorColor, material: params.material });
+  if (staticRoot) s.modelo = { nombre: params.model, ...trs(staticRoot) };
+  for (const p of props) if (p.userData.prop.forma) s.objetos.push({ forma: p.userData.prop.forma, ...trs(p), ...(p.material && { color: '#' + p.material.color.getHexString() }) });
+  s.camara = { pos: r3(camera.position), mira: r3(orbit.target), mm: params.mm, ojoDePez: params.fisheye, dutch: params.dutch };
+  return s;
+}
+function saveScene() {
+  const a = document.createElement('a');
+  const txt = JSON.stringify(sceneJSON(), null, 1).replace(/\[\s+([^[\]{}]*?)\s+\]/g, (_, a) => '[' + a.replace(/\s+/g, ' ') + ']'); // listas de números en una línea
+  a.href = URL.createObjectURL(new Blob([txt], { type: 'application/json' }));
+  a.download = 'escena.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+const sceneFile = Object.assign(document.createElement('input'), { type: 'file', accept: '.json,application/json' });
+sceneFile.onchange = async () => {
+  const f = sceneFile.files[0];
+  sceneFile.value = '';
+  if (!f) return;
+  let s;
+  try { s = JSON.parse(await f.text()); } catch { return say('Ese archivo no es una escena (JSON) válida', 4000); }
+  applyScene(s).catch(e => { console.error(e); say('No se pudo abrir la escena', 4000); });
+};
+async function loadScene(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  await applyScene(await r.json());
+}
+async function applyScene(s) {
+  say('Montando la escena…', 0);
+  [...subjects].forEach(removeChar);
+  [...props].forEach(p => props.includes(p) && removeProp(p));
+  // formato antiguo: una sola figura con sus datos en la raíz
+  const figs = s.figuras || (s.figura || s.pose ? [s] : []);
+  for (const f of figs) {
+    const root = await addMannequin(FIGURES[f.figura] ? f.figura : 'Maniquí · hombre');
+    if (!root) continue;
+    for (const b of root.userData.allBones) b.quaternion.copy(b.userData.L0);
+    for (const [k, d] of Object.entries(f.pose || {})) setPoseKey(root, k, d);
+    if (f.manos) { applyHand(root, 'L', f.manos[0]); applyHand(root, 'R', f.manos[1]); }
+    if (f.pos) setTRS(root, f);
+    else { if (f.giro != null) root.rotation.y = rad(f.giro); ground(root, f.aire || 0); }
+    computeCaps(root);
+    if (f.arma === 'pistola-cadena-hoz') weaponChainSickle(root, f.armaOpts || {});
+  }
+  for (const [k, n] of Object.entries(LIGHT_KEYS)) {
+    const L = lights[n], c = s.luces?.[k];
+    L.handle.visible = !!c;
+    if (!c) continue;
+    if (L.handle.parent !== scene) scene.attach(L.handle);
+    L.handle.position.set(...c.pos);
+    if (c.color) { L.color = c.color; L.light.color.set(c.color); L.handle.material.color.set(c.color); }
+    if (c.i != null) (L.fire || L.light).intensity = c.i;
+    if (c.angulo) L.light.angle = rad(c.angulo);
+    if (c.tam && L.fire) L.fire.size = c.tam;
+  }
+  if (s.ambiente != null) ambient.intensity = s.ambiente;
+  if (s.cielo) { hemi.intensity = s.cielo[0]; hemi.color.set(s.cielo[1]); hemi.groundColor.set(s.cielo[2]); }
+  if (s.fondo) { params.bg = s.fondo; scene.background.set(s.fondo); }
+  if (s.suelo) { params.floorColor = s.suelo; floor.material.color.set(s.suelo); }
+  if (s.material && materials[s.material]) params.material = s.material;
+  applyMaterial();
+  if (s.modelo && MODEL_LIST[s.modelo.nombre] !== undefined) { params.model = s.modelo.nombre; await setModel(s.modelo.nombre); if (staticRoot) setTRS(staticRoot, s.modelo); }
+  for (const o of s.objetos || []) addUtil(o);
+  const c = s.camara;
+  if (c) {
+    camera.position.set(...c.pos); orbit.target.set(...c.mira);
+    params.fisheye = !!c.ojoDePez; params.dutch = c.dutch || 0;
+    if (c.mm) params.mm = c.mm;
+    else { camera.fov = c.fov || 40; camera.updateProjectionMatrix(); params.mm = Math.round(camera.getFocalLength()); }
+    camera.setFocalLength(params.mm);
+    camAnim = null;
+  }
+  gizmo.detach();
+  gui.controllersRecursive().forEach(c => c.updateDisplay());
+  say(s.titulo || 'Escena cargada', 4000);
+}
+
 // ================= Arranque =================
 Object.values(materials).forEach(mt => mt.color.set(params.color));
-addMannequin().finally(() => {
+const sceneUrl = new URLSearchParams(location.search).get('escena');
+addMannequin().then(() => sceneUrl && loadScene(sceneUrl)).catch(e => { console.error(e); say('No se pudo cargar la escena', 4000); }).finally(() => {
   document.getElementById('loader').classList.add('done');
-  if (!seen()) welcome.showModal();
+  if (!seen() && !sceneUrl) welcome.showModal();
 });
 
 // ================= Fuego: gas caliente simulado como fluido =================
@@ -1247,6 +1587,38 @@ function updateBounceAndAim() {
   probe.sh.copy(LightProbeGenerator.fromCubeRenderTarget(renderer, cubeRT).sh);
   probe.intensity = params.bounceI;
 }
+// Ojo de pez real: se captura todo alrededor de la cámara en un cubemap y se proyecta equidistante (r = f·θ),
+// como un objetivo de pez: las rectas que no pasan por el centro se curvan. No es un FOV grande estirado.
+const HALF_DIAG_MM = 21.63; // media diagonal de un sensor de 35 mm (36×24)
+const fishRT = new THREE.WebGLCubeRenderTarget(1024);
+const fishCube = new THREE.CubeCamera(0.05, 200, fishRT);
+const fishMat = new THREE.ShaderMaterial({
+  uniforms: { cube: { value: fishRT.texture }, rot: { value: new THREE.Matrix3() }, aspect: { value: 1 }, k: { value: 1 } },
+  vertexShader: 'varying vec2 v; void main() { v = uv * 2. - 1.; gl_Position = vec4(position.xy, 0., 1.); }',
+  fragmentShader: `uniform samplerCube cube; uniform mat3 rot; uniform float aspect, k; varying vec2 v;
+    void main() {
+      vec2 p = v * vec2(aspect, 1.) / length(vec2(aspect, 1.)); // 1 = esquina de la imagen
+      float r = length(p), th = r * k; // k = ángulo en la esquina
+      if (th > 1.9) { gl_FragColor = vec4(0., 0., 0., 1.); return; } // fuera del círculo del objetivo (~218°)
+      vec2 s = r > 0. ? p / r * sin(th) : vec2(0.);
+      gl_FragColor = textureCube(cube, rot * vec3(s, -cos(th)));
+      #include <colorspace_fragment>
+    }`,
+  depthTest: false, depthWrite: false,
+});
+const fishQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), fishMat);
+fishQuad.frustumCulled = false;
+const fishScene = new THREE.Scene().add(fishQuad), fishCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+function renderFisheye() {
+  camera.updateMatrixWorld();
+  fishCube.position.copy(camera.position);
+  fishCube.update(renderer, scene);
+  fishMat.uniforms.rot.value.setFromMatrix4(camera.matrixWorld);
+  fishMat.uniforms.aspect.value = camera.aspect;
+  fishMat.uniforms.k.value = HALF_DIAG_MM / params.mm;
+  renderer.render(fishScene, fishCam);
+}
+
 let frame = 0;
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
@@ -1260,11 +1632,14 @@ renderer.setAnimationLoop(() => {
     if (camera.position.distanceTo(camAnim.pos) < 0.01) camAnim = null;
   }
   orbit.update();
-  if (params.ao) composer.render(); else renderer.render(scene, camera);
+  if (params.dutch) camera.rotateZ(rad(params.dutch)); // orbit.update reorienta cada fotograma, así no se acumula
+  updateChains();
+  if (params.fisheye) renderFisheye(); // shortcut: sin oclusión ambiental en ojo de pez; activar GTAO sobre el cubemap si se echa de menos
+  else if (params.ao) composer.render(); else renderer.render(scene, camera);
 });
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
-  camera.updateProjectionMatrix();
+  camera.setFocalLength(params.mm); // la lente no cambia al redimensionar la ventana
   renderer.setSize(innerWidth, innerHeight);
   composer.setSize(innerWidth, innerHeight);
   setFireScale();

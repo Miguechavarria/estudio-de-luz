@@ -1,0 +1,42 @@
+{
+  "titulo": "Splash · pistola con cadena y hoz — key cálida arriba-izquierda, rim frío atrás-derecha",
+  "figura": "Anatómico · mujer",
+  "giro": -20,
+  "pose": {
+    "hips": [0, 15, 0],
+    "spine": [14, 0, 4],
+    "chest": [6, -18, 6],
+    "neck": [0, 0, 0],
+    "head": [4, 18, -12],
+    "shoulder_R": [-70, 0, -95],
+    "elbow_R": [-125, 0, 0],
+    "wrist_R": [0, 0, 15],
+    "shoulder_L": [-25, 0, 140],
+    "elbow_L": [-20, 0, 0],
+    "hip_R": [-5, 0, -6],
+    "knee_R": [115, 0, 0],
+    "ankle_R": [35, 0, 0],
+    "hip_L": [-80, 0, 14],
+    "knee_L": [90, 0, 0],
+    "ankle_L": [-8, 0, 0]
+  },
+  "manos": ["Agarrar (cilindro)", "Puño"],
+  "arma": "pistola-cadena-hoz",
+  "armaOpts": {
+    "giroPistola": 90,
+    "cadena": [[-0.25, 2.05, 0.35], [0.3, 2.4, 0.15]],
+    "hoz": [0.95, 2.05, -0.15],
+    "hozRot": [10, 30, 70]
+  },
+  "luces": {
+    "sol": { "pos": [-3, 4.5, 3], "color": "#ffd2a0", "i": 3.2 },
+    "rim": { "pos": [3, 3, -4], "color": "#7fb0ff", "i": 5 },
+    "bombilla": { "pos": [0.5, 0.3, 2.2], "color": "#ff7a5c", "i": 6 }
+  },
+  "ambiente": 0.06,
+  "cielo": [0.35, "#56627f", "#3a2c22"],
+  "fondo": "#1b1d24",
+  "suelo": "#4a4540",
+  "material": "Arcilla mate",
+  "camara": { "pos": [-1.2, 0.45, 3.1], "mira": [0.15, 1.2, 0], "fov": 40 }
+}
