@@ -832,6 +832,7 @@ addEventListener('keydown', e => {
     gizmoOn(gizmo.object, mode, mode === 'translate' ? 'world' : 'local');
   }
   if (e.key === 'Delete' && propOf(gizmo.object)) removeProp(propOf(gizmo.object));
+  if (e.key.toLowerCase() === 'i' && propOf(gizmo.object)?.userData.prop.weapon) insertChainPoint(propOf(gizmo.object));
   const b = document.querySelector(`#tools [data-tool="${{ 1: 'joint', 2: 'move', 3: 'turn' }[e.key]}"]`);
   if (b) b.click();
 });
@@ -891,7 +892,7 @@ function updateChip() { // se llama cada fotograma; solo toca el DOM si cambió 
   const light = Object.entries(lights).find(([, L]) => L.handle === o);
   if (light) { chipText.textContent = 'Luz · ' + light[0]; return; }
   const MODE = { translate: 'mover (W)', rotate: 'girar (E)', scale: 'escalar (R)' };
-  if (o.userData.prop) { chipText.textContent = o.userData.prop.nombre + ' · ' + MODE[gizmo.mode]; return; }
+  if (o.userData.prop) { chipText.textContent = o.userData.prop.nombre + ' · ' + MODE[gizmo.mode] + (o.userData.prop.weapon ? ' · I = añadir punto, Supr = quitar' : ''); return; }
   let root = o;
   while (root && !root.userData.isCharacter) root = root.parent;
   chipText.textContent = (root?.userData.label || 'Personaje') + ' · ' + (o === root ? (gizmo.mode === 'rotate' ? 'girar entero' : 'mover') : partName(o.name));
@@ -1039,7 +1040,7 @@ const propOf = o => { for (; o; o = o.parent) if (props.includes(o)) return o; r
 function addProp(o, nombre, extra = {}) { o.userData.prop = { nombre, ...extra }; props.push(o); return o; }
 function removeProp(p) {
   const w = p.userData.prop.weapon;
-  if (w && p.userData.prop.punto) { w.handles.splice(w.handles.indexOf(p), 1); dropObj(p); }
+  if (w && p.userData.prop.punto) { const L = w[p.userData.prop.punto]; L.splice(L.indexOf(p), 1); dropObj(p); }
   else if (w) removeWeapon(w);
   else dropObj(p);
 }
@@ -1049,7 +1050,7 @@ function dropObj(o) {
   if (props.includes(o)) props.splice(props.indexOf(o), 1);
 }
 function removeWeapon(w) {
-  [w.gun, w.sickle, w.chain, ...w.handles].forEach(dropObj);
+  [w.gun, w.sickle, w.chain, ...w.before, ...w.handles].forEach(dropObj);
   weapons.splice(weapons.indexOf(w), 1);
   delete w.root.userData.weapon;
 }
@@ -1176,29 +1177,48 @@ function weaponChainSickle(root, o) {
   const chain = new THREE.InstancedMesh(new THREE.TorusGeometry(0.016, 0.005, 6, 12), UMAT.metal, 1500);
   chain.castShadow = true; chain.frustumCulled = false; // la caja de los eslabones cambia cada fotograma
   scene.add(chain);
-  const W = { root, gun, ring, sickle, chain, handles: [], porPuno: !!o.porPuno };
+  // before = puntos culata → puño; handles = puntos puño → hoz (sin puño, ambos van seguidos)
+  const W = { root, gun, ring, sickle, chain, before: [], handles: [], porPuno: !!o.porPuno };
   addProp(gun, 'Pistola', { weapon: W }); addProp(sickle, 'Hoz', { weapon: W });
+  if (W.porPuno && !o.cadenaAntes) { // 2 puntos por defecto en el tramo culata → puño, para poder agarrarlo
+    const a = ring.getWorldPosition(new V3()), b = fistL(W);
+    o = { ...o, cadenaAntes: [1, 2].map(k => r3(a.clone().lerp(b, k / 3))) };
+  }
+  for (const p of o.cadenaAntes || []) addChainPoint(W, new V3(...p), 'before');
   for (const p of o.cadena || []) addChainPoint(W, new V3(...p));
   root.userData.weapon = W;
   weapons.push(W);
 }
-function addChainPoint(W, p) {
+const fistL = W => W.root.userData.joints.wrist_L.getWorldPosition(new V3()).lerp(W.root.userData.joints.L_middle_1.getWorldPosition(new V3()), 0.6);
+function addChainPoint(W, p, list = 'handles', at = W[list].length) {
   const h = new THREE.Mesh(new THREE.SphereGeometry(0.03, 12, 8), chainDotMat);
   h.renderOrder = 10; // se ve a través del cuerpo para poder agarrarlo
   h.position.copy(p);
   scene.add(h);
-  W.handles.push(addProp(h, 'Punto de la cadena', { weapon: W, punto: true }));
+  W[list].splice(at, 0, addProp(h, 'Punto de la cadena', { weapon: W, punto: list }));
   return h;
+}
+// recorrido completo de la cadena; cada nudo dice en qué lista caería un punto insertado justo antes de él
+function chainKnots(W) {
+  const k = [{ p: W.ring.getWorldPosition(new V3()) }];
+  W.before.forEach((h, i) => k.push({ p: h.position.clone(), list: 'before', i }));
+  if (W.porPuno) k.push({ p: fistL(W), list: 'before', i: W.before.length });
+  W.handles.forEach((h, i) => k.push({ p: h.position.clone(), list: 'handles', i }));
+  k.push({ p: W.sickle.localToWorld(new V3(0, -0.16, 0)), list: 'handles', i: W.handles.length }); // pie del mango
+  return k;
+}
+// tecla I: nuevo punto a mitad del tramo de cadena más cercano a lo seleccionado (punto, pistola o hoz)
+function insertChainPoint(sel) {
+  const W = sel.userData.prop.weapon, k = chainKnots(W), at = sel.getWorldPosition(new V3());
+  let best = 1, bd = Infinity;
+  for (let j = 1; j < k.length; j++) { const d = k[j - 1].p.clone().lerp(k[j].p, 0.5).distanceToSquared(at); if (d < bd) { bd = d; best = j; } }
+  const h = addChainPoint(W, k[best - 1].p.clone().lerp(k[best].p, 0.5), k[best].list, k[best].i);
+  gizmoOn(h, 'translate');
 }
 const _lk = new THREE.Object3D();
 function updateChains() {
   for (const W of weapons) {
-    const J = W.root.userData.joints;
-    const pts = [W.ring.getWorldPosition(new V3())];
-    if (W.porPuno) pts.push(J.wrist_L.getWorldPosition(new V3()).lerp(J.L_middle_1.getWorldPosition(new V3()), 0.6));
-    for (const h of W.handles) pts.push(h.position.clone());
-    pts.push(W.sickle.localToWorld(new V3(0, -0.16, 0))); // pie del mango
-    const curve = new THREE.CatmullRomCurve3(pts);
+    const curve = new THREE.CatmullRomCurve3(chainKnots(W).map(k => k.p));
     const n = Math.min(W.chain.instanceMatrix.count - 1, Math.max(12, Math.round(curve.getLength() / 0.035)));
     for (let i = 0; i <= n; i++) {
       const t = i / n, p = curve.getPointAt(t);
@@ -1234,7 +1254,7 @@ function sceneJSON() {
     const W = r.userData.weapon;
     if (W) {
       f.arma = 'pistola-cadena-hoz';
-      f.armaOpts = { pistola: trs(W.gun), hoz: r3(W.sickle.position), hozRot: deg3(W.sickle.rotation), hozEscala: r3(W.sickle.scale), porPuno: W.porPuno, cadena: W.handles.map(h => r3(h.position)) };
+      f.armaOpts = { pistola: trs(W.gun), hoz: r3(W.sickle.position), hozRot: deg3(W.sickle.rotation), hozEscala: r3(W.sickle.scale), porPuno: W.porPuno, cadenaAntes: W.before.map(h => r3(h.position)), cadena: W.handles.map(h => r3(h.position)) };
     }
     s.figuras.push(f);
   }
